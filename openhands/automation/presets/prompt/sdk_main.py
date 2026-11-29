@@ -636,13 +636,21 @@ with workspace_ctx as workspace:
     if clone_result and clone_result.repo_mappings:
         repos_context = workspace.get_repos_context(clone_result.repo_mappings)
 
+    # Automation's shared ODD guidance is bundled with every Prompt Preset run.
+    # It informs the agent's choices without prescribing a fixed workflow.
+    ODD_FILE = os.path.join(os.path.dirname(__file__), "ODD.md")
+    with open(ODD_FILE, encoding="utf-8") as f:
+        odd_guidance = f.read().strip()
+
     # Load user's prompt from file (placed during automation creation)
     PROMPT_FILE = os.path.join(SCRIPT_DIR, "prompt.txt")
     with open(PROMPT_FILE) as f:
         USER_PROMPT = f.read()
 
     # Build prompt with context sections
-    context_sections = []
+    context_sections = [
+        f"## OpenHands Development Discipline (ODD)\n\n{odd_guidance}"
+    ]
 
     # Add repos context if repos were cloned
     if repos_context:

@@ -1340,6 +1340,7 @@ class TestGenerateTarball:
             assert "main.py" in names
             assert "finish_tool_hook.py" in names
             assert "prompt.txt" in names
+            assert "ODD.md" in names
             assert "setup.sh" in names
             # Note: load_skills.py and clone_repos.py are no longer needed
             # as the SDK workspace now provides these methods directly
@@ -1354,6 +1355,16 @@ class TestGenerateTarball:
             assert prompt_file is not None
             prompt_content = prompt_file.read().decode("utf-8")
             assert prompt_content == prompt
+
+    def test_generate_tarball_bundles_odd_guidance(self):
+        tarball_bytes = _generate_tarball("Test prompt")
+
+        with tarfile.open(fileobj=io.BytesIO(tarball_bytes), mode="r:gz") as tar:
+            odd_file = tar.extractfile("ODD.md")
+            assert odd_file is not None
+            odd_content = odd_file.read().decode("utf-8")
+            assert "proportional" in odd_content.lower()
+            assert "fixed workflow" in odd_content.lower()
 
     def test_generate_tarball_main_py_content(self):
         """Generated tarball contains valid main.py with SDK code."""
@@ -1380,6 +1391,8 @@ class TestGenerateTarball:
             assert "get_default_agent" in main_content
             assert "model_copy" in main_content
             assert "prompt.txt" in main_content
+            assert '"ODD.md"' in main_content
+            assert "odd_guidance" in main_content
 
     def test_generate_tarball_setup_sh_executable(self):
         """setup.sh in tarball has executable permissions."""
