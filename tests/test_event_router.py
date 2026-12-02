@@ -509,6 +509,52 @@ async def test_receive_github_event_with_matching_automation(
 
 
 @pytest.mark.asyncio
+async def test_receive_direct_github_webhook_with_matching_automation(
+    async_client: AsyncClient,
+    org_id: uuid.UUID,
+    github_push_payload: dict,
+    async_session,
+    monkeypatch: pytest.MonkeyPatch,
+    mock_authenticated_user,
+):
+    """A native GitHub webhook body is accepted alongside forwarded envelopes."""
+    monkeypatch.setenv("AUTOMATION_WEBHOOK_SECRET", "test-secret")
+
+    automation = Automation(
+        id=uuid.uuid4(),
+        user_id=mock_authenticated_user.user_id,
+        org_id=org_id,
+        name="Test Direct GitHub Push Automation",
+        tarball_path="oh-internal://uploads/test.tar.gz",
+        entrypoint="python main.py",
+        trigger={"type": "event", "source": "github", "on": "push"},
+    )
+    async_session.add(automation)
+    await async_session.commit()
+
+    # GitHub sends the event body directly; OpenHands' forwarder wraps it in
+    # {"event_type": ..., "payload": ...} before forwarding to this endpoint.
+    raw_github_payload = github_push_payload["payload"]
+    signature, body = sign_payload(raw_github_payload, "test-secret")
+    response = await async_client.post(
+        f"/api/automation/v1/events/{org_id}/github",
+        content=body,
+        headers={
+            "X-Hub-Signature-256": signature,
+            "X-GitHub-Event": "push",
+            "X-GitHub-Delivery": str(uuid.uuid4()),
+            "Content-Type": "application/json",
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["received"] is True
+    assert data["matched"] == 1
+    assert len(data["runs_created"]) == 1
+
+
+@pytest.mark.asyncio
 async def test_receive_github_workflow_run_failure_creates_run(
     async_client: AsyncClient,
     org_id: uuid.UUID,
