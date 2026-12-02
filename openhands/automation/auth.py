@@ -485,8 +485,8 @@ async def authenticate_request(
 ) -> AuthenticatedUser:
     """Authenticate via API key (Bearer / X-Session-API-Key) or cookie.
 
-    Local mode: only the configured ``local_api_key`` is accepted;
-    SaaS validation is skipped entirely.
+    Local mode: the configured ``local_api_key`` and any explicitly trusted
+    additional API keys are accepted; SaaS validation is skipped entirely.
 
     SaaS mode: credentials are verified against ``GET /api/v1/users/me``
     with retry + in-memory caching.
@@ -495,8 +495,17 @@ async def authenticate_request(
 
     # --- Local-mode fast path (no network call) ---
     api_key = _extract_api_key(request)
-    if api_key and settings.is_local_mode and settings.local_api_key:
-        if secrets.compare_digest(api_key, settings.local_api_key):
+    trusted_local_keys = tuple(
+        key
+        for key in (settings.local_api_key, *getattr(settings, "trusted_api_keys", ()))
+        if key
+    )
+    if api_key and settings.is_local_mode and trusted_local_keys:
+        # Compare every configured key and never log the supplied credential.
+        matched = False
+        for trusted_key in trusted_local_keys:
+            matched |= secrets.compare_digest(api_key, trusted_key)
+        if matched:
             logger.debug("Authenticated via local API key")
             return _store_authenticated_user(request, _get_local_user())
         raise HTTPException(

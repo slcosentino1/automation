@@ -670,6 +670,9 @@ class ServiceSettings(BaseSettings):
     # are authenticated as a default local user without calling OpenHands API.
     # Generate a secure random key for production self-hosted deployments.
     local_api_key: str = ""
+    # Additional API keys trusted by the local-mode API. Keep the primary
+    # local_api_key unchanged; use this for a separately managed frontend key.
+    trusted_api_keys: list[str] = Field(default_factory=list)
 
     # OpenHands SaaS API
     openhands_api_base_url: str = "https://app.all-hands.dev"

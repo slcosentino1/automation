@@ -1284,6 +1284,39 @@ class TestLocalApiKeyAuthentication:
             assert user.user_id == expected_user_id
             assert user.org_id == expected_org_id
 
+    async def test_trusted_additional_key_authenticates_in_local_mode(
+        self, mock_request, mock_http_client, local_mode_settings
+    ):
+        _set_mock_headers(mock_request, {"X-Session-API-Key": "canvas-session-key"})
+        local_mode_settings.trusted_api_keys = ["canvas-session-key"]
+
+        with patch("openhands.automation.auth.get_config") as mock_get_config:
+            mock_config = MagicMock()
+            mock_config.service = local_mode_settings
+            mock_get_config.return_value = mock_config
+
+            user = await authenticate_request(mock_request, client=mock_http_client)
+
+            assert user.auth_method == AuthMethod.LOCAL_API_KEY
+            assert "manage_automations" in user.permissions
+            mock_http_client.get.assert_not_called()
+
+    async def test_primary_local_key_still_authenticates_with_trusted_key_configured(
+        self, mock_request, mock_http_client, local_mode_settings
+    ):
+        _set_mock_headers(mock_request, {"Authorization": "Bearer test-local-api-key"})
+        local_mode_settings.trusted_api_keys = ["canvas-session-key"]
+
+        with patch("openhands.automation.auth.get_config") as mock_get_config:
+            mock_config = MagicMock()
+            mock_config.service = local_mode_settings
+            mock_get_config.return_value = mock_config
+
+            user = await authenticate_request(mock_request, client=mock_http_client)
+
+            assert user.auth_method == AuthMethod.LOCAL_API_KEY
+            mock_http_client.get.assert_not_called()
+
     async def test_local_api_key_mismatch_raises_401(
         self, mock_request, mock_http_client, local_mode_settings
     ):
