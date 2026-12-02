@@ -349,13 +349,25 @@ async def receive_event(
     # webhook_payload is the actual webhook payload used for filter matching
     try:
         if config.is_builtin:
-            # Built-in sources (github): extract nested payload, auto-detect event type
-            if "payload" not in payload:
+            # OpenHands-forwarded GitHub events use an envelope. GitHub's own
+            # webhook sends the event body directly, so accept that form too
+            # when its provider header is present. HMAC verification above
+            # authenticates the raw body; event parsing still uses that body.
+            is_forwarded_envelope = isinstance(payload, dict) and "payload" in payload
+            is_direct_github_event = (
+                source == "github"
+                and bool(request.headers.get("X-GitHub-Event"))
+                and isinstance(payload, dict)
+            )
+            if is_forwarded_envelope:
+                webhook_payload = payload["payload"]
+            elif is_direct_github_event:
+                webhook_payload = payload
+            else:
                 raise HTTPException(
                     status_code=400,
                     detail="Missing payload in builtin source request",
                 )
-            webhook_payload = payload["payload"]
             event: WebhookEvent = parse_event(source, webhook_payload)
         else:
             # Custom webhooks: extract event_key using JMESPath expression
