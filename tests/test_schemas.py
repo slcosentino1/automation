@@ -54,6 +54,16 @@ class TestEnsureUtc:
 
 
 class TestCronTriggerValidation:
+    def test_defaults_to_every_five_minutes(self):
+        trigger = CronTrigger()
+
+        assert trigger.schedule == "*/5 * * * *"
+
+    def test_accepts_explicit_schedule_override(self):
+        trigger = CronTrigger(schedule="0 9 * * *")
+
+        assert trigger.schedule == "0 9 * * *"
+
     def test_accepts_valid_cron_and_timezone(self):
         trigger = CronTrigger(schedule="0 9 * * *", timezone="America/New_York")
 
