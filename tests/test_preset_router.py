@@ -29,6 +29,7 @@ from openhands.automation.preset_router import (
     _get_preset_entrypoint,
     _replace_files_in_tarball,
     _resolve_experiment_variant_models,
+    with_current_preset_runner,
 )
 from openhands.automation.schemas import CONTINUE_CONVERSATION_KEEP_ALIVE_ERROR
 from openhands.sdk.mcp.config import coerce_mcp_config, dump_mcp_config
@@ -1392,7 +1393,7 @@ class TestGenerateTarball:
             assert "model_copy" in main_content
             assert "prompt.txt" in main_content
             assert '"ODD.md"' in main_content
-            assert "odd_guidance" in main_content
+            assert "_odd_instructions_section(SCRIPT_DIR)" in main_content
 
     def test_generate_tarball_setup_sh_executable(self):
         """setup.sh in tarball has executable permissions."""
@@ -3982,3 +3983,16 @@ def preset_file_store():
     app.dependency_overrides[get_file_store] = lambda: store
     yield store
     app.dependency_overrides.pop(get_file_store, None)
+
+
+def test_legacy_prompt_tarball_receives_current_proportional_odd():
+    original = _generate_tarball("Fix the reported issue")
+    legacy = _replace_files_in_tarball(original, {"ODD.md": None})
+    assert legacy is not None
+    updated = with_current_preset_runner(legacy)
+    with tarfile.open(fileobj=io.BytesIO(updated), mode="r:gz") as archive:
+        guidance = archive.extractfile("ODD.md")
+        assert guidance is not None
+        text = guidance.read().decode()
+        assert "proportional" in text.lower()
+        assert "fixed workflow" in text.lower()
