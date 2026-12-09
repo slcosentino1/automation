@@ -17,7 +17,10 @@ The clean integration starts at `origin/main`
 - Preserve main's trusted local API-key support (`ad8048a`) and signed direct
   GitHub webhook handling (`f1a9c0a`). The divergent branch would remove auth
   configuration/tests and webhook regression tests; those reversions are
-  intentionally excluded. Its webhook work is already superseded by main.
+  intentionally excluded. The older branch also requires `event_type` to be a
+  string before accepting forwarded envelopes; that additional restriction is
+  excluded to preserve main's existing envelope compatibility. The historical
+  branch remains available if that contract is revisited explicitly.
 - The other historical commits cover ODD bundling, placement, tests, import
   sorting and protocol documentation; bundling/refresh are already on main,
   placement/optional loading are recovered here, and the alternate policy text
@@ -28,7 +31,9 @@ preserved. No running service, profile, credential or installed Automation was
 changed. The original draft PR should be closed as superseded only after the
 clean integration merges; its branch must not be deleted by this task.
 
-Validation: 39 focused prompt-guidance, tarball generation/syntax and legacy
-refresh tests passed. Ruff checks/format checks and diff whitespace validation
-passed for changed test modules. No live agent E2E was run. CI remains the place
-to verify the container-backed repository suite before merge.
+Validation: 436 prompt-guidance, preset generation/refresh, authentication and
+webhook tests passed, including isolated testcontainers PostgreSQL fixtures
+(7 warnings). Ruff checks/format checks and diff whitespace validation passed
+for changed test modules. No live agent E2E was run. GitHub Actions reports no
+runs/checks for this repository or PR despite enabled workflows; no settings
+were changed. The full repository suite is not claimed.
