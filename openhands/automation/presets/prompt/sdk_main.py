@@ -164,6 +164,21 @@ def _listed_runner_repos(environ, attaches: bool):
     return json.loads(listed) if attaches and listed is not None else None
 
 
+def _odd_instructions_section(script_dir: str) -> str | None:
+    """Load the Automation-owned ODD protocol bundled with this run."""
+    odd_path = os.path.join(script_dir, "ODD.md")
+    if not os.path.isfile(odd_path):
+        return None
+    with open(odd_path, encoding="utf-8") as odd_file:
+        instructions = odd_file.read().strip()
+    if not instructions:
+        return None
+    return (
+        "## OpenHands Development Discipline (ODD)\n\n"
+        f"{instructions}"
+    )
+
+
 ATTACHES_TO_STARTED_CONVERSATION = _attaches_to_started_conversation(os.environ)
 
 
@@ -636,21 +651,13 @@ with workspace_ctx as workspace:
     if clone_result and clone_result.repo_mappings:
         repos_context = workspace.get_repos_context(clone_result.repo_mappings)
 
-    # Automation's shared ODD guidance is bundled with every Prompt Preset run.
-    # It informs the agent's choices without prescribing a fixed workflow.
-    ODD_FILE = os.path.join(os.path.dirname(__file__), "ODD.md")
-    with open(ODD_FILE, encoding="utf-8") as f:
-        odd_guidance = f.read().strip()
-
     # Load user's prompt from file (placed during automation creation)
     PROMPT_FILE = os.path.join(SCRIPT_DIR, "prompt.txt")
     with open(PROMPT_FILE) as f:
         USER_PROMPT = f.read()
 
-    # Build prompt with context sections
-    context_sections = [
-        f"## OpenHands Development Discipline (ODD)\n\n{odd_guidance}"
-    ]
+    # Build prompt with context sections.
+    context_sections = []
 
     # Add repos context if repos were cloned
     if repos_context:
@@ -659,6 +666,9 @@ with workspace_ctx as workspace:
         repo_instructions = _repo_instructions_section(loaded_skills)
         if repo_instructions:
             context_sections.append(repo_instructions)
+
+    if odd_section := _odd_instructions_section(SCRIPT_DIR):
+        context_sections.append(odd_section)
 
     # Add event context if this is an event-triggered run
     if event_context and "event" in event_context:
