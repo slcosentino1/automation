@@ -84,6 +84,9 @@ PostgreSQL database first if it does not exist. This works both on startup and w
 `alembic upgrade head`. The migrations connect to the `postgres` database to create it, so
 the database user needs the `CREATEDB` privilege.
 
+For local SQLite lock errors and safe recovery, see the
+[SQLite contention runbook](docs/sqlite-contention.md).
+
 ## Docker
 
 ```bash
