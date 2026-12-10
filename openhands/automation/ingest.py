@@ -13,7 +13,6 @@ from typing import Any
 
 from fastapi import Request
 from pydantic import BaseModel
-from sqlalchemy import inspect
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -23,7 +22,7 @@ from openhands.automation.conversations import (
     resolve_subject_key,
     resolve_turn_text,
 )
-from openhands.automation.models import Automation, AutomationRun, IntegrationEvent
+from openhands.automation.models import Automation, IntegrationEvent
 from openhands.automation.observability import (
     add_event,
     automation_attributes,
@@ -35,7 +34,10 @@ from openhands.automation.observability_associations import (
 )
 from openhands.automation.schemas import EventTrigger
 from openhands.automation.subjects import service_account_id_of
-from openhands.automation.telemetry import capture_automation_event
+from openhands.automation.telemetry import (
+    capture_automation_event,
+    telemetry_snapshot,
+)
 from openhands.automation.trigger_matcher import matches_trigger
 from openhands.automation.utils.webhook import (
     create_automation_run,
@@ -90,23 +92,6 @@ class AcceptResult:
             await capture_automation_event(
                 event, request=request, session_factory=session_factory, **kwargs
             )
-
-
-def _telemetry_snapshot(
-    model: Automation | AutomationRun,
-) -> Automation | AutomationRun:
-    """Keep capture-time values usable after commit and session closure.
-
-    Copy only loaded columns to a transient model. Telemetry must not retain
-    live ORM state, trigger lazy reads, or observe a later run-state change.
-    """
-    return type(model)(
-        **{
-            column.key: model.__dict__[column.key]
-            for column in inspect(type(model)).column_attrs
-            if column.key in model.__dict__
-        }
-    )
 
 
 class ContinuationNotAllowed(ValueError):
@@ -337,7 +322,7 @@ async def accept_event(
                     (
                         "automation_conversation_continued",
                         {
-                            "automation": _telemetry_snapshot(automation),
+                            "automation": telemetry_snapshot(automation),
                             "properties": {
                                 "event_source": source,
                                 "event_key": event.event_key,
@@ -391,8 +376,8 @@ async def accept_event(
             (
                 "automation_run_created",
                 {
-                    "automation": _telemetry_snapshot(automation),
-                    "run": _telemetry_snapshot(run),
+                    "automation": telemetry_snapshot(automation),
+                    "run": telemetry_snapshot(run),
                     "properties": run_properties,
                 },
             )
