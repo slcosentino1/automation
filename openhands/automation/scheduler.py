@@ -197,7 +197,7 @@ async def poll_and_schedule(
         # Update last_polled_at for ALL fetched automations to ensure fair
         # batch rotation. Without this, non-due automations would be re-polled
         # every cycle, starving other automations in subsequent batches.
-        if automations:
+        if len(automations) == batch_size:
             automation_ids = [a.id for a in automations]
             await session.execute(
                 update(Automation)

@@ -495,7 +495,7 @@ class TestPollAndSchedule:
             )
             invalid_automation = result.scalars().one()
             assert invalid_automation.enabled is False
-            assert invalid_automation.last_polled_at is not None
+            assert invalid_automation.last_polled_at is None
             (event,) = await session.scalars(
                 select(AutomationChangeEvent).where(
                     AutomationChangeEvent.automation_id == invalid_id,
@@ -808,14 +808,10 @@ class TestPollAndSchedule:
         assert first_automation_id != second_automation_id
         assert {first_automation_id, second_automation_id} == {id_a, id_b}
 
-    async def test_last_polled_at_updated_even_when_not_due(
+    async def test_partial_batch_does_not_update_last_polled_at_for_not_due_automation(
         self, async_session_factory
     ):
-        """last_polled_at is updated for all polled automations, not just due ones.
-
-        This ensures fair batch rotation even when an automation is polled but
-        not triggered (e.g., cron not yet due).
-        """
+        """A partial batch does not write a rotation timestamp it does not need."""
         now = utcnow()
 
         async with async_session_factory() as session:
@@ -843,13 +839,12 @@ class TestPollAndSchedule:
         runs = await poll_and_schedule(async_session_factory, now=now)
         assert len(runs) == 0
 
-        # But last_polled_at should still be updated
         async with async_session_factory() as session:
             result = await session.execute(
                 select(Automation).where(Automation.id == automation_id)
             )
             updated = result.scalars().first()
-            assert updated.last_polled_at is not None
+            assert updated.last_polled_at is None
 
     async def test_batch_rotates_with_mix_of_due_and_not_due(
         self, async_session_factory
