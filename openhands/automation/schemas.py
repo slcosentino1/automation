@@ -81,7 +81,12 @@ class CronTrigger(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: Literal["cron"] = "cron"
-    schedule: str = Field(..., description="Cron expression, e.g. '0 9 * * 5'")
+    schedule: str = Field(
+        default="*/5 * * * *",
+        description=(
+            "Cron expression, e.g. '0 9 * * 5'. Defaults to every 5 minutes."
+        ),
+    )
     timezone: str = Field(default="UTC", description="IANA timezone name")
 
     @field_validator("schedule")
