@@ -5,8 +5,10 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from openhands.automation import scheduler
 from openhands.automation.models import (
     Automation,
     AutomationChangeEvent,
@@ -390,6 +392,61 @@ class TestPollAndSchedule:
         assert len(runs) == 1
         assert runs[0].automation_id == automation_id
         assert runs[0].status == AutomationRunStatus.PENDING
+
+    async def test_run_telemetry_is_captured_after_commit(
+        self, dual_db_production_engine, monkeypatch
+    ):
+        session_factory = async_sessionmaker(
+            dual_db_production_engine,
+            class_=AsyncSession,
+            expire_on_commit=False,
+        )
+        now = utcnow()
+        async with session_factory() as session:
+            automation = Automation(
+                user_id=TEST_USER_ID,
+                org_id=TEST_ORG_ID,
+                name="Due Automation",
+                trigger={"type": "cron", "schedule": "* * * * *", "timezone": "UTC"},
+                tarball_path="s3://bucket/code.tar.gz",
+                entrypoint="uv run main.py",
+                enabled=True,
+                created_at=now - timedelta(minutes=5),
+            )
+            session.add(automation)
+            await session.commit()
+
+        telemetry_calls = []
+
+        async def capture_after_commit(
+            event_name,
+            *,
+            automation,
+            run,
+            properties,
+            session_factory,
+        ):
+            assert event_name == "automation_run_created"
+            assert inspect(automation).transient
+            assert inspect(run).transient
+            async with session_factory() as reader:
+                persisted_run = await reader.get(AutomationRun, run.id)
+                assert persisted_run is not None
+                assert persisted_run.status == AutomationRunStatus.PENDING
+            telemetry_calls.append((automation.id, run.id, properties))
+
+        monkeypatch.setattr(scheduler, "capture_automation_event", capture_after_commit)
+
+        runs = await poll_and_schedule(session_factory, now=now)
+
+        assert len(runs) == 1
+        assert telemetry_calls == [
+            (
+                automation.id,
+                runs[0].id,
+                {"trigger_source": "cron", "schedule": "* * * * *"},
+            )
+        ]
 
     async def test_poll_disables_impossible_cron_without_blocking_batch(
         self, async_session_factory

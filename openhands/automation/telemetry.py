@@ -5,11 +5,11 @@ import logging
 import uuid
 from functools import lru_cache
 from importlib.metadata import PackageNotFoundError
-from typing import Any
+from typing import Any, overload
 
 import httpx
 from fastapi import Request
-from sqlalchemy import func, select, text
+from sqlalchemy import func, inspect, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from openhands.automation import __version__
@@ -45,6 +45,27 @@ TELEMETRY_CONSENT_METADATA_KEY = "posthog_frontend_consent_by_distinct_id"
 TELEMETRY_CONSENT_ANONYMOUS_ID = "__anonymous__"
 
 TELEMETRY_BACKEND_DISTINCT_ID_KEY = "posthog_backend_distinct_id"
+
+
+@overload
+def telemetry_snapshot(model: Automation) -> Automation: ...
+
+
+@overload
+def telemetry_snapshot(model: AutomationRun) -> AutomationRun: ...
+
+
+def telemetry_snapshot(
+    model: Automation | AutomationRun,
+) -> Automation | AutomationRun:
+    """Copy loaded columns so telemetry never retains live ORM state."""
+    return type(model)(
+        **{
+            column.key: model.__dict__[column.key]
+            for column in inspect(type(model)).column_attrs
+            if column.key in model.__dict__
+        }
+    )
 
 
 def get_telemetry_http_client() -> httpx.AsyncClient:

@@ -11,6 +11,7 @@ SQLite deployments skip row locking (single-process mode assumed).
 import asyncio
 import logging
 from datetime import datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfoNotFoundError
 
 from croniter import CroniterBadDateError, CroniterBadTypeRangeError, CroniterError
@@ -29,7 +30,10 @@ from openhands.automation.observability import (
     automation_attributes,
     span,
 )
-from openhands.automation.telemetry import capture_automation_event
+from openhands.automation.telemetry import (
+    capture_automation_event,
+    telemetry_snapshot,
+)
 from openhands.automation.utils import get_next_fire_time, is_automation_due, utcnow
 from openhands.automation.utils.change_events import SYSTEM_ACTOR, set_audit_actor
 from openhands.automation.utils.run import create_pending_run
@@ -182,6 +186,7 @@ async def poll_and_schedule(
         now = utcnow()
     poll_threshold = now - timedelta(seconds=POLL_INTERVAL_SECONDS)
     created_runs: list[AutomationRun] = []
+    pending_telemetry: list[tuple[Automation, AutomationRun, dict[str, Any]]] = []
 
     async with session_factory() as session:
         set_audit_actor(session, SYSTEM_ACTOR)
@@ -236,12 +241,12 @@ async def poll_and_schedule(
                     if isinstance(automation.trigger, dict)
                     else None,
                 }
-                await capture_automation_event(
-                    "automation_run_created",
-                    automation=automation,
-                    run=run,
-                    properties=schedule_properties,
-                    session=session,
+                pending_telemetry.append(
+                    (
+                        telemetry_snapshot(automation),
+                        telemetry_snapshot(run),
+                        schedule_properties,
+                    )
                 )
                 logger.info(
                     "Created pending run: run_id=%s automation_id=%s "
@@ -260,6 +265,15 @@ async def poll_and_schedule(
         # Always commit to release row locks from FOR UPDATE SKIP LOCKED,
         # even if no runs were created
         await session.commit()
+
+    for automation, run, properties in pending_telemetry:
+        await capture_automation_event(
+            "automation_run_created",
+            automation=automation,
+            run=run,
+            properties=properties,
+            session_factory=session_factory,
+        )
 
     return created_runs
 
