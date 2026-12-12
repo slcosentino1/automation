@@ -1,7 +1,6 @@
 ---
-# Workflow that builds and pushes the automation docker image to ghcr.io.
-# Each architecture builds on a native runner and pushes a `sha-<full>-<arch>`
-# image; the merge job then publishes every tag as a multi-arch manifest.
+# Build and publish the Automation image. Pull requests validate the image but
+# never publish tags or multi-arch manifests.
 name: Docker
 
 on:
@@ -11,6 +10,13 @@ on:
         tags:
             - '*'
     pull_request:
+        paths:
+            - 'containers/**'
+            - 'openhands/**'
+            - 'pyproject.toml'
+            - 'uv.lock'
+            - '.dockerignore'
+            - '.github/workflows/ghcr-build.yml'
     workflow_dispatch:
         inputs:
             reason:
@@ -18,7 +24,6 @@ on:
                 required: true
                 default: ''
 
-# If triggered by a PR, it will be in the same group. However, each commit on main will be in its own unique group
 concurrency:
     group: ${{ github.workflow }}-${{ (github.head_ref && github.ref) || github.run_id }}
     cancel-in-progress: true
@@ -30,7 +35,7 @@ env:
 
 jobs:
     ghcr_build:
-        name: Build and Push Automation Image (${{ matrix.arch }})
+        name: Build Automation Image (${{ matrix.arch }})
         runs-on: ${{ matrix.runner }}
         permissions:
             contents: read
@@ -46,7 +51,7 @@ jobs:
             - name: Checkout
               uses: actions/checkout@v7
               with:
-                  ref: ${{ github.event.pull_request.head.sha }}
+                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Set up Docker Buildx
               uses: docker/setup-buildx-action@v4
@@ -54,6 +59,7 @@ jobs:
                   driver-opts: network=host
 
             - name: Login to GHCR
+              if: github.event_name != 'pull_request'
               uses: docker/login-action@v4
               with:
                   registry: ${{ env.REGISTRY }}
@@ -74,7 +80,7 @@ jobs:
                   DOCKER_METADATA_PR_HEAD_SHA: true
 
             - name: Build and push Docker image
-              if: '!github.event.pull_request.head.repo.fork'
+              if: github.event_name != 'pull_request'
               uses: docker/build-push-action@v7
               with:
                   context: .
@@ -88,21 +94,19 @@ jobs:
                   provenance: true
                   sbom: true
 
-      # Forked repos can't push to GHCR, so we just build to verify the image builds
-            - name: Build Docker image (fork)
-              if: github.event.pull_request.head.repo.fork
+            - name: Build Docker image (pull request)
+              if: github.event_name == 'pull_request'
               uses: docker/build-push-action@v7
               with:
                   context: .
                   file: containers/Dockerfile
                   push: false
-                  tags: ${{ steps.meta.outputs.tags }}
                   platforms: linux/${{ matrix.arch }}
 
     ghcr_merge:
         name: Publish Multi-Arch Manifest
         needs: ghcr_build
-        if: '!github.event.pull_request.head.repo.fork'
+        if: github.event_name != 'pull_request'
         runs-on: ubuntu-24.04
         permissions:
             packages: write
