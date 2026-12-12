@@ -10,12 +10,10 @@
 name: bump-pins
 
 on:
-    # Safety net: each run compares PyPI with main and stops when the pins are
-    # already current.
+    # The upstream release dispatch opens the PR immediately. This weekly
+    # fallback catches missed dispatches without polling PyPI every hour.
     schedule:
-        - cron: 17 * * * *
-    # Sent by an upstream publish job so the pull request opens right away, with
-    # client_payload {"expect": "SDK=X.Y.Z"}.
+        - cron: 17 6 * * 1
     repository_dispatch:
         types: [upstream-released]
     workflow_dispatch:
@@ -31,13 +29,10 @@ on:
                 type: boolean
                 default: false
 
-# The reusable workflow acts through the release App token only.
 permissions: {}
 
 jobs:
     bump-pins:
-        # secrets: inherit forwards the org secrets RELEASE_APP_ID /
-        # RELEASE_APP_PRIVATE_KEY that the reusable workflow needs.
         secrets: inherit
         uses: OpenHands/release-actions/.github/workflows/bump-pins.yml@main
         with:
@@ -46,14 +41,7 @@ jobs:
             expect: ${{ inputs.expect || github.event.client_payload.expect || '' }}
             dry-run: ${{ inputs.dry-run || false }}
             uv: true
-            # openhands-workspace is released with the SDK under the same version.
-            # --no-cache and --no-config are what the SDK's version-bump workflow
-            # passed here: the lock has to see a release published minutes ago.
-            # PyPI does not show a new release to every runner at the same time,
-            # so a lock that does not resolve is retried for five minutes before
-            # the run fails. On v1.63.1 this runner still got the old index for
-            # openhands-workspace a minute after the SDK's own runner had
-            # resolved all four packages.
+            # The lock must see the just-published SDK/workspace release.
             command: |
                 sed -i -E 's/"openhands-sdk==[^"]*"/"openhands-sdk=='"$PIN_SDK"'"/' pyproject.toml
                 sed -i -E 's/"openhands-workspace==[^"]*"/"openhands-workspace=='"$PIN_SDK"'"/' pyproject.toml
