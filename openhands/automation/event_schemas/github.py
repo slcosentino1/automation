@@ -205,6 +205,7 @@ class Issue(BaseModel):
     labels: list[GitHubLabel] = []
     user: GitHubUser
     html_url: str | None = None
+    updated_at: str | None = None
 
     model_config = {"extra": "ignore"}
 
@@ -230,6 +231,10 @@ class IssuesPayload(GitHubEvent):
 
     action: str
     issue: Issue
+    # GitHub includes this only for issues.labeled/unlabeled. Keep it in the
+    # normalized event payload so downstream automations can identify which
+    # label caused the event (the issue.labels list alone is ambiguous).
+    label: GitHubLabel | None = None
 
 
 class Comment(BaseModel):
