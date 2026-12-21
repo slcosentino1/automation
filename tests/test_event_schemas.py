@@ -1068,6 +1068,28 @@ class TestGitHubAutoDetection:
         assert isinstance(event, IssuesPayload)
         assert event.event_key == "issues.opened"
 
+    def test_issues_labeled_preserves_label_and_updated_at(self):
+        payload = {
+            **self._base_payload(),
+            "action": "labeled",
+            "issue": {
+                "number": 218,
+                "title": "Queued issue",
+                "state": "open",
+                "updated_at": "2026-12-21T14:20:52Z",
+                "labels": [{"name": "openhands", "color": "1f6feb"}],
+                "user": {"id": 1, "login": "testuser"},
+            },
+            "label": {"name": "openhands", "color": "1f6feb"},
+        }
+
+        event = parse_github_event_auto(payload)
+
+        assert isinstance(event, IssuesPayload)
+        normalized = event.model_dump(mode="json")
+        assert normalized["label"]["name"] == "openhands"
+        assert normalized["issue"]["updated_at"] == "2026-12-21T14:20:52Z"
+
     def test_detect_push(self):
         """Detect push event (has ref AND commits)."""
         payload = {
