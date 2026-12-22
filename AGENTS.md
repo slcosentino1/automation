@@ -756,8 +756,3 @@ To bump the `openhands-sdk` / `openhands-workspace` pins by hand instead:
   keep cachetools inference consistent with that checker.
 - All-files pre-commit launches multiple pyright processes. On memory-constrained
   hosts, run whole-project `uv run pyright` once and lint checks sequentially.
-
-## Reglas de eficiencia de contexto
-- Prohibido usar `cat` para leer archivos completos de documentación, logs o configs grandes (>150 líneas).
-- Para inspeccionar archivos usa siempre `rg -n`, `grep -n`, `sed -n 'inicio,finp'`, `head -n` o `tail -n`.
-- En salidas de `git` y `gh`, limita el tamaño (ej. `git diff --stat` primero, luego `git diff -- <archivo>`, y `git log -n 10 --oneline`).
