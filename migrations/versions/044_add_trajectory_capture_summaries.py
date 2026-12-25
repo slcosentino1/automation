@@ -21,6 +21,7 @@ def upgrade() -> None:
     op.create_table(
         "trajectory_capture_summaries",
         sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("org_id", sa.Uuid(), nullable=False),
         sa.Column("conversation_id", sa.Uuid(), nullable=False),
         sa.Column("capture_id", sa.String(length=32), nullable=False),
         sa.Column("schema_version", sa.Integer(), nullable=False),
@@ -64,6 +65,11 @@ def upgrade() -> None:
         "ix_trajectory_capture_summaries_conversation_collected",
         "trajectory_capture_summaries",
         ["conversation_id", "collected_at"],
+    )
+    op.create_index(
+        "ix_trajectory_capture_summaries_org_conversation",
+        "trajectory_capture_summaries",
+        ["org_id", "conversation_id"],
     )
     op.create_index(
         "ix_trajectory_capture_summaries_capture_closed",

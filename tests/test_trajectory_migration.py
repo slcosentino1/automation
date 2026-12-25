@@ -51,6 +51,7 @@ def test_upgrade_creates_table_identity_indexes_and_downgrades(tmp_path: Path):
 
     assert {
         "id",
+        "org_id",
         "conversation_id",
         "capture_id",
         "schema_version",
@@ -76,6 +77,7 @@ def test_upgrade_creates_table_identity_indexes_and_downgrades(tmp_path: Path):
     } <= columns
     assert "uq_trajectory_capture_summaries_identity" in unique_constraints
     assert "ix_trajectory_capture_summaries_conversation_collected" in indexes
+    assert "ix_trajectory_capture_summaries_org_conversation" in indexes
     assert "ix_trajectory_capture_summaries_capture_closed" in indexes
 
     _alembic(db_url, "downgrade", "043")

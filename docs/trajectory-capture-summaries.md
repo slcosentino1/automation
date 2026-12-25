@@ -11,6 +11,7 @@ Table `trajectory_capture_summaries` (migration `044_add_trajectory_capture_summ
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | UUID | Primary key |
+| `org_id` | UUID | Organization that ingested the summary; read isolation boundary |
 | `conversation_id` | UUID | Canonical conversation UUID |
 | `capture_id` | String(32) | 32-character lowercase hex capture ID |
 | `schema_version` | Integer | Summary contract version, currently `2` |
@@ -35,7 +36,8 @@ Table `trajectory_capture_summaries` (migration `044_add_trajectory_capture_summ
 
 Identity is `(conversation_id, capture_id, schema_version)`, enforced by the
 unique constraint `uq_trajectory_capture_summaries_identity`. The table also
-indexes `(conversation_id, collected_at)` and `capture_closed`.
+indexes `(conversation_id, collected_at)`, `(org_id, conversation_id)` and
+`capture_closed`.
 
 All projections are derived from `summary` by
 `trajectory_schemas.validate_trajectory_summary()` and written together with
@@ -137,11 +139,62 @@ Response body (`IngestTrajectoryCaptureResponse`):
 Status codes: `201` created, `200` updated/unchanged, `409` conflict, `422`
 validation error, `401`/`403` authentication/authorization failure.
 
+## Read API
+
+`GET /api/automation/v1/trajectory/captures?conversation_id=<uuid>`
+
+- Authentication reuses the existing Automation mechanisms and requires the
+  `view_automations` permission. Rows are filtered by the authenticated user's
+  `org_id`; another organization receives an empty batch rather than another
+  tenant's evidence.
+- `conversation_id` is required and may be repeated up to 100 times. The
+  response is ordered deterministically and bounded by `limit` (default 200,
+  maximum 500). `truncated=true` means more rows matched than were returned;
+  callers must not evaluate a truncated batch as complete evidence.
+- Each `captures` item contains only `conversation_id`, `capture_id`,
+  `schema_version`, `revision`, `source_digest`, `capture_closed`,
+  `collected_at`, and the validated privacy-safe `summary`. No raw trajectory
+  content is exposed. Missing evidence is `{"captures": [], "count": 0,
+  "truncated": false}`.
+- Multiple captures and resumed captures are separate rows; repeated ingestion
+  of the same closed identity is a no-op and an open capture update increments
+  `revision` in place. The read is side-effect free and idempotent.
+- Example response:
+  `{"captures":[{"conversation_id":"...","capture_id":"...","schema_version":2,"revision":1,"source_digest":"...","capture_closed":true,"collected_at":"...","summary":{...}}],"count":1,"truncated":false}`
+
+The Flow Reconciler uses this endpoint through the platform
+`TrajectoryEvidenceClient` with the existing `AUTOMATION_API_URL` and
+child/local Automation credential. No additional endpoint, table or secret is
+required. Unavailable, unauthorized, invalid or truncated responses fail
+closed to the reconciler's conservative `UNKNOWN` budget decision.
+
+## Authorization and tenant isolation
+
+- Ingestion requires `manage_automations`; the row records the caller's
+  `org_id`. A conflicting identity owned by another organization is rejected
+  with `409` and is never modified or disclosed.
+- Reads require `view_automations` and filter by the caller's `org_id`. The
+  API never returns `org_id`, collector internals or raw source rows.
+- Repository/task correlation is performed by the caller from its own
+  authorized execution records; the read API does not infer repository
+  ownership from summary text.
+
+## Retention and deployment
+
+- Summaries remain in `trajectory_capture_summaries` until the Automation
+  database's normal backup/retention policy removes them. No pruning job or
+  shorter retention is introduced by this change.
+- Raw journals remain on the Agent Server host under its existing spool
+  retention; the service stores only the validated privacy-safe summaries.
+- Deploy migration `044` before enabling consumers of the read API. The
+  migration creates the table with `org_id`, the unique identity constraint
+  and all indexes; downgrade drops the trajectory table.
+
 ## Known limitations
 
-- Phase 1 stores one capture summary per row and does not implement Automation
-  dispatch records, run correlation, aggregate tables, dashboards or guardrail
-  enforcement.
+- Phase 1 stores one capture summary per row and does not implement aggregate
+  tables or dashboards; aggregation and budget evaluation remain in the
+  platform consumer.
 - No cleanup or retention automation is included.
 - The service stores summaries only; raw journals remain local to the Agent
   Server host.

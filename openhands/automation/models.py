@@ -952,6 +952,7 @@ class TrajectoryCaptureSummary(Base):
     __tablename__ = "trajectory_capture_summaries"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     conversation_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     capture_id: Mapped[str] = mapped_column(String(32), nullable=False)
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -1001,6 +1002,11 @@ class TrajectoryCaptureSummary(Base):
             "ix_trajectory_capture_summaries_conversation_collected",
             "conversation_id",
             "collected_at",
+        ),
+        Index(
+            "ix_trajectory_capture_summaries_org_conversation",
+            "org_id",
+            "conversation_id",
         ),
         Index(
             "ix_trajectory_capture_summaries_capture_closed",

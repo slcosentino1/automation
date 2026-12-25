@@ -475,6 +475,29 @@ class IngestTrajectoryCaptureResponse(BaseModel):
     capture_closed: bool
 
 
+class TrajectoryCaptureEvidenceRecord(BaseModel):
+    """Persisted privacy-safe capture evidence needed by budget evaluation."""
+
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    conversation_id: uuid.UUID
+    capture_id: str = Field(pattern=CAPTURE_ID_PATTERN)
+    schema_version: NonNegativeInt
+    revision: NonNegativeInt
+    source_digest: str = Field(pattern=SOURCE_DIGEST_PATTERN)
+    capture_closed: bool
+    collected_at: datetime
+    summary: TrajectorySummaryV2
+
+
+class TrajectoryCaptureEvidenceResponse(BaseModel):
+    """Bounded batch of persisted capture evidence, scoped to the caller's org."""
+
+    captures: list[TrajectoryCaptureEvidenceRecord]
+    count: NonNegativeInt
+    truncated: bool
+
+
 @dataclass(frozen=True)
 class TrajectoryCaptureProjection:
     """Validated capture metadata and projections derived from a summary."""

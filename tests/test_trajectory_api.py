@@ -14,7 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from openhands.automation.app import app
-from openhands.automation.auth import authenticate_request, create_http_client
+from openhands.automation.auth import (
+    AuthenticatedUser,
+    AuthMethod,
+    authenticate_request,
+    create_http_client,
+)
 from openhands.automation.config import clear_config_cache
 from openhands.automation.db import get_session
 from openhands.automation.models import TrajectoryCaptureSummary
@@ -611,6 +616,197 @@ async def test_inconsistent_summary_invariants_are_rejected_without_persistence(
 
     assert response.status_code == 422, response.text
     assert await _row(async_session) is None
+
+
+READ_BASE = f"{BASE}"
+
+
+async def test_read_returns_persisted_privacy_safe_evidence(
+    async_client, async_session
+):
+    summary = _summary()
+    created = await async_client.put(_url(), json=_body(summary, digest="d" * 64))
+    assert created.status_code == 201
+
+    response = await async_client.get(
+        READ_BASE, params=[("conversation_id", CONVERSATION)]
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["count"] == 1
+    assert body["truncated"] is False
+    [record] = body["captures"]
+    assert set(record) == {
+        "conversation_id",
+        "capture_id",
+        "schema_version",
+        "revision",
+        "source_digest",
+        "capture_closed",
+        "collected_at",
+        "summary",
+    }
+    assert record["conversation_id"] == str(CONVERSATION_UUID)
+    assert record["capture_id"] == CAPTURE
+    assert record["schema_version"] == 2
+    assert record["revision"] == 1
+    assert record["source_digest"] == "d" * 64
+    assert record["capture_closed"] is True
+    assert record["summary"] == summary
+    assert "org_id" not in record
+    assert "source_id" not in record
+    assert "collector_version" not in record
+
+
+async def test_read_missing_evidence_is_empty_not_a_synthetic_record(async_client):
+    response = await async_client.get(
+        READ_BASE,
+        params=[("conversation_id", "11111111-1111-4111-8111-111111111111")],
+    )
+    assert response.status_code == 200
+    assert response.json() == {"captures": [], "count": 0, "truncated": False}
+
+
+async def test_read_returns_multiple_open_incomplete_and_resumed_captures(
+    async_client, async_session
+):
+    second_capture = "a" * 32
+    closed = _summary()
+    open_incomplete = _summary(
+        capture_id=second_capture,
+        closed=False,
+        gaps=[{"seq": 1, "kind": "spool_lost", "error_type": None, "row_kind": None}],
+        incomplete_attempts=["attempt-0"],
+    )
+    assert (
+        await async_client.put(_url(), json=_body(closed, digest="1" * 64))
+    ).status_code == 201
+    assert (
+        await async_client.put(
+            _url(capture_id=second_capture),
+            json=_body(open_incomplete, digest="2" * 64),
+        )
+    ).status_code == 201
+    # A new digest for the open capture replaces it as a higher revision.
+    resumed = _summary(capture_id=second_capture, closed=False, prompt_tokens=100)
+    assert (
+        await async_client.put(
+            _url(capture_id=second_capture),
+            json=_body(resumed, digest="3" * 64),
+        )
+    ).status_code == 200
+    # Duplicate ingestion of the closed capture remains a single no-op record.
+    assert (
+        await async_client.put(_url(), json=_body(closed, digest="1" * 64))
+    ).status_code == 200
+
+    response = await async_client.get(
+        READ_BASE, params=[("conversation_id", CONVERSATION)]
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["count"] == 2
+    assert body["truncated"] is False
+    by_capture = {item["capture_id"]: item for item in body["captures"]}
+    assert set(by_capture) == {CAPTURE, second_capture}
+    assert by_capture[CAPTURE]["revision"] == 1
+    assert by_capture[CAPTURE]["capture_closed"] is True
+    assert by_capture[second_capture]["revision"] == 2
+    assert by_capture[second_capture]["capture_closed"] is False
+    assert by_capture[second_capture]["source_digest"] == "3" * 64
+    assert by_capture[second_capture]["summary"]["completeness"][
+        "open_capture_ids"
+    ] == [second_capture]
+    assert by_capture[second_capture]["summary"]["captures"][0]["capture_gaps"] == []
+
+
+async def test_read_truncation_is_explicit_for_bounded_batches(async_client):
+    for capture_id in ("a" * 32, "b" * 32):
+        response = await async_client.put(
+            _url(capture_id=capture_id),
+            json=_body(_summary(capture_id=capture_id), digest=capture_id * 2),
+        )
+        assert response.status_code == 201
+
+    response = await async_client.get(
+        READ_BASE,
+        params=[("conversation_id", CONVERSATION), ("limit", "1")],
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["count"] == 1
+    assert body["truncated"] is True
+    assert len(body["captures"]) == 1
+
+
+async def test_read_requires_view_permission_and_isolates_organizations(
+    async_client, async_session, mock_readonly_user
+):
+    summary = _summary()
+    created = await async_client.put(_url(), json=_body(summary, digest="e" * 64))
+    assert created.status_code == 201
+
+    async def use_readonly():
+        return mock_readonly_user
+
+    app.dependency_overrides[authenticate_request] = use_readonly
+    readonly = await async_client.get(
+        READ_BASE, params=[("conversation_id", CONVERSATION)]
+    )
+    assert readonly.status_code == 200
+    assert readonly.json()["count"] == 1
+
+    no_permissions = AuthenticatedUser(
+        user_id=uuid.uuid4(),
+        org_id=uuid.UUID("87654321-4321-8765-4321-876543218765"),
+        email="member@example.com",
+        role="member",
+        permissions=[],
+        auth_method=AuthMethod.API_KEY,
+        api_key="test-api-key",
+    )
+    app.dependency_overrides[authenticate_request] = lambda: no_permissions
+    denied = await async_client.get(
+        READ_BASE, params=[("conversation_id", CONVERSATION)]
+    )
+    assert denied.status_code == 403
+
+    other_org = AuthenticatedUser(
+        user_id=uuid.uuid4(),
+        org_id=uuid.uuid4(),
+        email="other@example.com",
+        role="owner",
+        permissions=["view_automations", "manage_automations"],
+        auth_method=AuthMethod.API_KEY,
+        api_key="other-api-key",
+    )
+    app.dependency_overrides[authenticate_request] = lambda: other_org
+    hidden = await async_client.get(
+        READ_BASE, params=[("conversation_id", CONVERSATION)]
+    )
+    assert hidden.status_code == 200
+    assert hidden.json() == {"captures": [], "count": 0, "truncated": False}
+
+    cross_tenant_write = await async_client.put(
+        _url(), json=_body(summary, digest="f" * 64)
+    )
+    assert cross_tenant_write.status_code == 409
+    stored = await _row(async_session)
+    assert stored is not None
+    assert stored.org_id == mock_readonly_user.org_id
+    assert stored.source_digest == "e" * 64
+
+
+async def test_read_validates_conversation_ids_and_batch_bound(async_client):
+    invalid = await async_client.get(
+        READ_BASE, params=[("conversation_id", "not-a-uuid")]
+    )
+    assert invalid.status_code == 422
+
+    too_many = [("conversation_id", str(uuid.uuid4())) for _ in range(101)]
+    bounded = await async_client.get(READ_BASE, params=too_many)
+    assert bounded.status_code == 422
 
 
 async def test_ingestion_requires_authentication(

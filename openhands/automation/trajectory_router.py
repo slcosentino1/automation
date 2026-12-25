@@ -1,11 +1,11 @@
-"""Authenticated, idempotent ingestion for native trajectory capture summaries."""
+"""Authenticated persistence and read API for native trajectory summaries."""
 
 from __future__ import annotations
 
 import logging
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +16,8 @@ from openhands.automation.models import TrajectoryCaptureSummary
 from openhands.automation.trajectory_schemas import (
     IngestTrajectoryCaptureRequest,
     IngestTrajectoryCaptureResponse,
+    TrajectoryCaptureEvidenceRecord,
+    TrajectoryCaptureEvidenceResponse,
     TrajectoryCaptureProjection,
     normalize_capture_id,
     parse_conversation_id,
@@ -27,6 +29,10 @@ from openhands.automation.utils import utcnow
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1", tags=["Trajectory"])
 _require_manage_automations = require_permission("manage_automations")
+_require_view_automations = require_permission("view_automations")
+_MAX_READ_CONVERSATIONS = 100
+_DEFAULT_READ_LIMIT = 200
+_MAX_READ_LIMIT = 500
 
 
 @router.put(
@@ -81,6 +87,7 @@ async def ingest_trajectory_capture(
         )
 
     values = {
+        "org_id": _user.org_id,
         "conversation_id": conversation_uuid,
         "capture_id": canonical_capture,
         "schema_version": projection.schema_version,
@@ -125,13 +132,26 @@ async def ingest_trajectory_capture(
         return _response(inserted, "created")
 
     query = select(TrajectoryCaptureSummary).where(
+        TrajectoryCaptureSummary.org_id == _user.org_id,
         TrajectoryCaptureSummary.conversation_id == conversation_uuid,
         TrajectoryCaptureSummary.capture_id == canonical_capture,
         TrajectoryCaptureSummary.schema_version == projection.schema_version,
     )
     if dialect != "sqlite":
         query = query.with_for_update()
-    existing = (await session.scalars(query)).one()
+    existing = (await session.scalars(query)).one_or_none()
+    if existing is None:
+        logger.warning(
+            "Rejected trajectory capture tenant conflict conversation_id=%s "
+            "capture_id=%s schema_version=%s",
+            conversation_uuid,
+            canonical_capture,
+            projection.schema_version,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="trajectory capture identity is not available for this organization",
+        )
 
     if existing.source_digest == body.source_digest:
         logger.info(
@@ -180,6 +200,77 @@ async def ingest_trajectory_capture(
         projection.capture_closed,
     )
     return _response(existing, "updated")
+
+
+@router.get(
+    "/trajectory/captures",
+    response_model=TrajectoryCaptureEvidenceResponse,
+)
+async def read_trajectory_captures(
+    conversation_id: list[str] = Query(...),
+    limit: int = Query(
+        default=_DEFAULT_READ_LIMIT,
+        ge=1,
+        le=_MAX_READ_LIMIT,
+    ),
+    user: AuthenticatedUser = Depends(_require_view_automations),
+    session: AsyncSession = Depends(get_session, scope="function"),
+) -> TrajectoryCaptureEvidenceResponse:
+    """Read persisted privacy-safe evidence for the caller's organization.
+
+    The batch is bounded by ``limit``. If more rows match, ``truncated`` is
+    true and callers must treat the result as incomplete evidence rather than
+    silently evaluating a partial history. Only summary fields and ingestion
+    provenance are returned; raw journals and collector internals stay local to
+    the Agent Server host.
+    """
+    if len(conversation_id) > _MAX_READ_CONVERSATIONS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                "at most "
+                f"{_MAX_READ_CONVERSATIONS} conversation_id values are allowed per read"
+            ),
+        )
+    try:
+        conversation_ids = sorted(
+            {parse_conversation_id(value) for value in conversation_id}
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        ) from error
+
+    query = (
+        select(TrajectoryCaptureSummary)
+        .where(
+            TrajectoryCaptureSummary.org_id == user.org_id,
+            TrajectoryCaptureSummary.conversation_id.in_(conversation_ids),
+        )
+        .order_by(
+            TrajectoryCaptureSummary.conversation_id,
+            TrajectoryCaptureSummary.capture_id,
+            TrajectoryCaptureSummary.schema_version,
+        )
+        .limit(limit + 1)
+    )
+    rows = list((await session.scalars(query)).all())
+    truncated = len(rows) > limit
+    rows = rows[:limit]
+    logger.info(
+        "Read trajectory capture summaries org_id=%s conversations=%s rows=%s "
+        "truncated=%s",
+        user.org_id,
+        len(conversation_ids),
+        len(rows),
+        truncated,
+    )
+    return TrajectoryCaptureEvidenceResponse(
+        captures=[TrajectoryCaptureEvidenceRecord.model_validate(row) for row in rows],
+        count=len(rows),
+        truncated=truncated,
+    )
 
 
 def _projection_columns(projection: TrajectoryCaptureProjection) -> dict[str, Any]:
