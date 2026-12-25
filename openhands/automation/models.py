@@ -19,6 +19,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     text,
 )
@@ -936,6 +937,75 @@ class IntegrationEvent(Base):
         ),
         # Drives pruning, which is the only query this phase issues.
         Index("ix_integration_events_received_at", "received_at"),
+    )
+
+
+class TrajectoryCaptureSummary(Base):
+    """One privacy-safe native trajectory capture summary.
+
+    Identity is ``(conversation_id, capture_id, schema_version)``. The full
+    privacy-safe summary is stored alongside queryable projections derived from
+    it in the same write. Open captures may update by incrementing ``revision``;
+    a closed capture is immutable once ingested.
+    """
+
+    __tablename__ = "trajectory_capture_summaries"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    capture_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    sdk_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    source_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    source_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_row_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    capture_closed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    capture_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    capture_ended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    revision: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
+    collected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=text("CURRENT_TIMESTAMP"),
+        nullable=False,
+    )
+    collector_version: Mapped[str] = mapped_column(String(128), nullable=False)
+
+    # Projections derived from ``summary`` in the same write operation.
+    total_cost_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_cost_availability: Mapped[str] = mapped_column(String(16), nullable=False)
+    total_cost_provenance: Mapped[str | None] = mapped_column(
+        String(128), nullable=True
+    )
+    prompt_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    model_attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+    confirmed_tool_calls: Mapped[int] = mapped_column(Integer, nullable=False)
+    capture_gaps: Mapped[int] = mapped_column(Integer, nullable=False)
+    incomplete_records: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "conversation_id",
+            "capture_id",
+            "schema_version",
+            name="uq_trajectory_capture_summaries_identity",
+        ),
+        Index(
+            "ix_trajectory_capture_summaries_conversation_collected",
+            "conversation_id",
+            "collected_at",
+        ),
+        Index(
+            "ix_trajectory_capture_summaries_capture_closed",
+            "capture_closed",
+        ),
     )
 
 
