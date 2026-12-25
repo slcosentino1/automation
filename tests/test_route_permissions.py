@@ -27,6 +27,10 @@ MANAGE_ONLY_ROUTES = {
     ("PUT", "/api/automation/v1/git-sync/config"),
     ("POST", "/api/automation/v1/git-sync/check"),
     ("POST", "/api/automation/v1/git-sync/sync"),
+    (
+        "PUT",
+        "/api/automation/v1/trajectory/captures/{conversation_id}/{capture_id}",
+    ),
 }
 
 # Every check that require_permission() returns shares this code object.

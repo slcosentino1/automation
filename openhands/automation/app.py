@@ -43,6 +43,7 @@ from openhands.automation.telemetry import (
     get_telemetry_http_client,
 )
 from openhands.automation.telemetry_router import router as telemetry_router
+from openhands.automation.trajectory_router import router as trajectory_router
 from openhands.automation.uploads import router as uploads_router
 from openhands.automation.usage_router import router as usage_router
 from openhands.automation.utils.version import get_sdk_version, get_server_version_info
@@ -319,6 +320,7 @@ app.include_router(git_sync_router, prefix=_base_path)
 
 app.include_router(kv_router, prefix=_base_path)
 app.include_router(outcome_router, prefix=_base_path)
+app.include_router(trajectory_router, prefix=_base_path)
 app.include_router(router, prefix=_base_path)
 
 
