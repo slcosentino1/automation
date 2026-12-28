@@ -20,7 +20,8 @@ from pydantic import (
 )
 
 
-SUPPORTED_SCHEMA_VERSION = 2
+SUPPORTED_SCHEMA_VERSION = 3
+SUPPORTED_SCHEMA_VERSIONS = frozenset({2, 3})
 CAPTURE_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 CAPTURE_ID_INPUT_PATTERN = re.compile(r"^[0-9a-fA-F]{32}$")
 SOURCE_DIGEST_PATTERN = r"^[0-9a-f]{64}$"
@@ -346,6 +347,80 @@ class TrajectoryTool(_StrictSummaryModel):
     record_complete: bool
 
 
+class ReadCacheCounters(_StrictSummaryModel):
+    hits: NonNegativeInt
+    misses: NonNegativeInt
+    invalidations: NonNegativeInt
+    entries: NonNegativeInt
+    capacity: NonNegativeInt
+    repeat_read_actions: NonNegativeInt
+    checkpoint_notices: NonNegativeInt
+
+
+class ReadCacheCounterDeltas(_StrictSummaryModel):
+    hits: NonNegativeInt
+    misses: NonNegativeInt
+    invalidations: NonNegativeInt
+    repeat_read_actions: NonNegativeInt
+    checkpoint_notices: NonNegativeInt
+
+
+class ReadCacheAggregateValues(_StrictSummaryModel):
+    hits: NonNegativeInt | None
+    misses: NonNegativeInt | None
+    invalidations: NonNegativeInt | None
+    repeat_read_actions: NonNegativeInt | None
+    checkpoint_notices: NonNegativeInt | None
+    entries: NonNegativeInt | None
+    capacity: NonNegativeInt | None
+
+
+class ReadCacheMetricsAggregate(_StrictSummaryModel):
+    availability: Literal["complete", "partial", "unavailable"]
+    scope_count: NonNegativeInt
+    values: ReadCacheAggregateValues
+    hit_rate: NonNegativeNumber | None
+    provenance: Literal["native_trajectory_observation"] | None
+    interpretation: Literal[
+        "per_action_counter_deltas_and_final_executor_gauges",
+        "unavailable",
+    ]
+
+    @model_validator(mode="after")
+    def validate_read_cache_metrics(self) -> ReadCacheMetricsAggregate:
+        values = self.values.model_dump()
+        if self.availability == "unavailable":
+            if self.scope_count != 0 or any(value is not None for value in values.values()):
+                raise ValueError("unavailable read-cache metrics require null values and zero scopes")
+            if self.hit_rate is not None or self.provenance is not None:
+                raise ValueError("unavailable read-cache metrics cannot have provenance or hit rate")
+            if self.interpretation != "unavailable":
+                raise ValueError("unavailable read-cache metrics have invalid interpretation")
+        else:
+            if self.scope_count == 0 or any(value is None for value in values.values()):
+                raise ValueError("available read-cache metrics require scopes and numeric values")
+            if self.provenance != "native_trajectory_observation":
+                raise ValueError("available read-cache metrics require native trajectory provenance")
+            if self.interpretation != "per_action_counter_deltas_and_final_executor_gauges":
+                raise ValueError("available read-cache metrics have invalid interpretation")
+            operations = (self.values.hits or 0) + (self.values.misses or 0)
+            if operations == 0 and self.hit_rate is not None:
+                raise ValueError("read-cache hit rate must be null without lookups")
+            if operations > 0 and self.hit_rate is None:
+                raise ValueError("read-cache hit rate is required when lookups exist")
+        return self
+
+
+class ToolAggregateV3(ToolAggregate):
+    read_cache_metrics: ReadCacheMetricsAggregate
+
+
+class TrajectoryToolV3(TrajectoryTool):
+    read_cache_scope_id: str | None = Field(default=None, max_length=128)
+    read_cache_metrics: ReadCacheCounters | None
+    read_cache_metric_deltas: ReadCacheCounterDeltas | None
+    read_cache_snapshot_seq: NonNegativeInt | None
+
 class TrajectoryRun(_StrictSummaryModel):
     capture_id: str
     run_id: str
@@ -368,6 +443,13 @@ class TrajectoryTotals(_StrictSummaryModel):
     cost: CostAggregate
     response_models: ResponseModelAggregate
     tools: ToolAggregate
+
+class TrajectoryRunV3(TrajectoryRun):
+    tools: ToolAggregateV3
+
+
+class TrajectoryTotalsV3(TrajectoryTotals):
+    tools: ToolAggregateV3
 
 
 class TrajectoryCompleteness(_StrictSummaryModel):
@@ -430,6 +512,13 @@ class TrajectorySummaryV2(_StrictSummaryModel):
         return self
 
 
+class TrajectorySummaryV3(TrajectorySummaryV2):
+    schema_version: Literal[3]
+    tools: list[TrajectoryToolV3]
+    runs: list[TrajectoryRunV3]
+    totals: TrajectoryTotalsV3
+
+
 def _format_validation_error(error: ValidationError) -> str:
     details = []
     for item in error.errors(
@@ -456,9 +545,10 @@ class IngestTrajectoryCaptureRequest(BaseModel):
     @classmethod
     def validate_schema_version(cls, value: dict[str, Any]) -> dict[str, Any]:
         version = value.get("schema_version")
-        if type(version) is not int or version != SUPPORTED_SCHEMA_VERSION:
+        if type(version) is not int or version not in SUPPORTED_SCHEMA_VERSIONS:
             raise ValueError(
-                f"summary.schema_version must be {SUPPORTED_SCHEMA_VERSION}"
+                "summary.schema_version must be one of "
+                f"{sorted(SUPPORTED_SCHEMA_VERSIONS)}"
             )
         return value
 
@@ -487,7 +577,7 @@ class TrajectoryCaptureEvidenceRecord(BaseModel):
     source_digest: str = Field(pattern=SOURCE_DIGEST_PATTERN)
     capture_closed: bool
     collected_at: datetime
-    summary: TrajectorySummaryV2
+    summary: TrajectorySummaryV2 | TrajectorySummaryV3
 
 
 class TrajectoryCaptureEvidenceResponse(BaseModel):
@@ -543,9 +633,13 @@ def validate_trajectory_summary(
     expected_conversation_id: uuid.UUID,
     expected_capture_id: str,
 ) -> TrajectoryCaptureProjection:
-    """Validate a schema-v2 capture summary and derive queryable projections."""
+    """Validate a supported capture summary and derive queryable projections."""
+    version = summary.get("schema_version")
+    model = {2: TrajectorySummaryV2, 3: TrajectorySummaryV3}.get(version)
+    if model is None:
+        raise ValueError("summary.schema_version is unsupported")
     try:
-        parsed = TrajectorySummaryV2.model_validate(summary)
+        parsed = model.model_validate(summary)
     except ValidationError as error:
         raise ValueError(_format_validation_error(error)) from None
 
