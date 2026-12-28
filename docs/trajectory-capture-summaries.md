@@ -161,7 +161,7 @@ validation error, `401`/`403` authentication/authorization failure.
   of the same closed identity is a no-op and an open capture update increments
   `revision` in place. The read is side-effect free and idempotent.
 - Example response:
-  `{"captures":[{"conversation_id":"...","capture_id":"...","schema_version":2,"revision":1,"source_digest":"...","capture_closed":true,"collected_at":"...","summary":{...}}],"count":1,"truncated":false}`
+  `{"captures":[{"conversation_id":"...","capture_id":"...","schema_version":3,"revision":1,"source_digest":"...","capture_closed":true,"collected_at":"...","summary":{...}}],"count":1,"truncated":false}`
 
 Schema v3 adds an allowlisted read-cache telemetry contract. Tool observations may
 carry an opaque executor scope ID, cumulative counters, per-action counter
