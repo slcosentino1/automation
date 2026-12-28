@@ -209,9 +209,7 @@
         }
       ],
       "consumers": [],
-      "dependencies": [
-        "automation.cron-scheduling-and-run-lifecycle"
-      ],
+      "dependencies": [],
       "constraints": [
         "Built-in, custom and organization-scoped event sources are not necessarily enabled in every deployment.",
         "External webhook delivery and signature-validation configuration must be verified before claiming a source is operational."
@@ -289,7 +287,15 @@
         },
         {
           "kind": "source",
-          "path": "openhands/automation/observability.py"
+          "path": "openhands/automation/kv_helpers.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/kv_metrics.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/kv_schemas.py"
         }
       ],
       "documentation": [
@@ -448,10 +454,9 @@
           "path": "tests/test_usage_router.py"
         }
       ],
-      "consumers": [
-        "software-agent-sdk-private"
+      "dependencies": [
+        "software-agent-sdk-private.webhooks-and-telemetry"
       ],
-      "dependencies": [],
       "constraints": [
         "Laminar/OpenTelemetry helpers are no-ops when the relevant environment configuration is absent or initialization fails.",
         "Trace propagation and exporter configuration must be verified in the deployed workflow; source presence alone is not evidence that traces are recorded."
