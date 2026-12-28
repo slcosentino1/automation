@@ -601,6 +601,12 @@ class TrajectoryCaptureEvidenceRecord(BaseModel):
     collected_at: datetime
     summary: TrajectorySummaryV2 | TrajectorySummaryV3
 
+    @model_validator(mode="after")
+    def validate_summary_version(self) -> TrajectoryCaptureEvidenceRecord:
+        if self.schema_version != self.summary.schema_version:
+            raise ValueError("capture schema_version does not match summary schema_version")
+        return self
+
 
 class TrajectoryCaptureEvidenceResponse(BaseModel):
     """Bounded batch of persisted capture evidence, scoped to the caller's org."""
