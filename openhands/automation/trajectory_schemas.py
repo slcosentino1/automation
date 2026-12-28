@@ -28,6 +28,7 @@ SOURCE_DIGEST_PATTERN = r"^[0-9a-f]{64}$"
 
 NonNegativeInt = Annotated[int, Field(ge=0)]
 NonNegativeNumber = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+CacheHitRate = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 
 
 def _validate_timestamp_string(value: str) -> str:
@@ -379,7 +380,7 @@ class ReadCacheMetricsAggregate(_StrictSummaryModel):
     availability: Literal["complete", "partial", "unavailable"]
     scope_count: NonNegativeInt
     values: ReadCacheAggregateValues
-    hit_rate: NonNegativeNumber | None
+    hit_rate: CacheHitRate | None
     provenance: Literal["native_trajectory_observation"] | None
     interpretation: Literal[
         "per_action_counter_deltas_and_final_executor_gauges",
@@ -420,6 +421,8 @@ class ReadCacheMetricsAggregate(_StrictSummaryModel):
                 raise ValueError(
                     "available read-cache metrics have invalid interpretation"
                 )
+            if self.values.entries > self.values.capacity:
+                raise ValueError("read-cache entries cannot exceed capacity")
             operations = (self.values.hits or 0) + (self.values.misses or 0)
             if operations == 0 and self.hit_rate is not None:
                 raise ValueError("read-cache hit rate must be null without lookups")
