@@ -1,0 +1,511 @@
+{
+  "schema_version": 1,
+  "repository": {
+    "id": "automation",
+    "full_name": "slcosentino1/automation",
+    "role": "component",
+    "ownership": {
+      "kind": "owned",
+      "owner": "slcosentino1"
+    },
+    "description": "Automation Service for scheduled and event-driven workflows, dispatch, run history, sandbox lifecycle, storage, integrations and observability."
+  },
+  "capabilities": [
+    {
+      "id": "automation.runtime-capability-discovery-and-validation",
+      "name": "Runtime capability discovery and draft validation",
+      "summary": "Exposes deployment-specific supported features and validates automation setup drafts before creation without writing or creating an automation.",
+      "implementation_status": "implemented",
+      "operational_status": "unknown",
+      "sources": [
+        {
+          "kind": "source",
+          "path": "openhands/automation/capabilities_router.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/draft_schemas.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/schemas.py"
+        }
+      ],
+      "documentation": [
+        {
+          "kind": "documentation",
+          "path": "AGENTS.md",
+          "note": "Repository structure and ownership boundaries."
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "test",
+          "path": "tests/test_capabilities_router.py"
+        }
+      ],
+      "consumers": [],
+      "dependencies": [],
+      "constraints": [
+        "GET /v1/capabilities is the authoritative deployment-specific Automation runtime capability response; it can vary with configuration, organization, credentials and service readiness.",
+        "POST /v1/validate validates a draft and does not create an automation.",
+        "The central ecosystem registry must reference these endpoints, not duplicate their live feature response.",
+        "Operational status is unknown here because no live Automation deployment was queried."
+      ]
+    },
+    {
+      "id": "automation.automation-definitions-factories-and-presets",
+      "name": "Automation definitions, drafts, factories and presets",
+      "summary": "Provides authenticated APIs and persistence for automation definitions, saved drafts, named factories, preset-based creation and run-history access.",
+      "implementation_status": "implemented",
+      "operational_status": "unknown",
+      "sources": [
+        {
+          "kind": "source",
+          "path": "openhands/automation/router.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/draft_router.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/factory_router.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/models.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/schemas.py"
+        }
+      ],
+      "documentation": [
+        {
+          "kind": "documentation",
+          "path": "README.md"
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "test",
+          "path": "tests/test_router.py"
+        }
+      ],
+      "consumers": [],
+      "dependencies": [],
+      "constraints": [
+        "The service is documented as beta; API compatibility and feature availability must be checked against the deployed version.",
+        "Factory and preset behavior is owned by Automation, not by the SDK or Engineering Platform registry."
+      ]
+    },
+    {
+      "id": "automation.cron-scheduling-and-run-lifecycle",
+      "name": "Cron scheduling, run dispatch and lifecycle reconciliation",
+      "summary": "Polls enabled automations, creates pending scheduled runs, dispatches work, tracks run-state transitions and detects stale or hung runs.",
+      "implementation_status": "implemented",
+      "operational_status": "unknown",
+      "sources": [
+        {
+          "kind": "source",
+          "path": "openhands/automation/scheduler.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/dispatcher.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/watchdog.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/utils/run.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/app.py"
+        }
+      ],
+      "documentation": [
+        {
+          "kind": "documentation",
+          "path": "AGENTS.md",
+          "note": "Review checklist documents competing scheduler, dispatcher, callback, watchdog, retry and cleanup actors."
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "test",
+          "path": "tests/test_scheduler.py"
+        },
+        {
+          "kind": "test",
+          "path": "tests/test_dispatcher.py"
+        },
+        {
+          "kind": "test",
+          "path": "tests/test_watchdog.py"
+        }
+      ],
+      "consumers": [],
+      "dependencies": [],
+      "constraints": [
+        "Scheduler cadence, retries, timeouts, worker concurrency and sandbox capacity are deployment/configuration dependent.",
+        "A source-level scheduler or watchdog does not prove that the corresponding background task is running in production."
+      ]
+    },
+    {
+      "id": "automation.event-sources-and-webhook-ingestion",
+      "name": "Event sources, webhook ingestion and trigger matching",
+      "summary": "Admits and parses external events, verifies provider signatures, evaluates event filters and routes matching deliveries into automation runs; includes custom webhook management and typed event catalogs.",
+      "implementation_status": "implemented",
+      "operational_status": "unknown",
+      "sources": [
+        {
+          "kind": "source",
+          "path": "openhands/automation/event_router.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/ingest.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/providers.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/event_schemas/catalog.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/trigger_matcher.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/webhook_router.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/webhook_policy.py"
+        }
+      ],
+      "documentation": [
+        {
+          "kind": "documentation",
+          "path": "docs/teams-webhooks.md"
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "test",
+          "path": "tests/test_event_router.py"
+        },
+        {
+          "kind": "test",
+          "path": "tests/test_webhook_router.py"
+        }
+      ],
+      "consumers": [],
+      "dependencies": [],
+      "constraints": [
+        "Built-in, custom and organization-scoped event sources are not necessarily enabled in every deployment.",
+        "External webhook delivery and signature-validation configuration must be verified before claiming a source is operational."
+      ]
+    },
+    {
+      "id": "automation.agent-server-dispatch-and-sandbox-lifecycle",
+      "name": "Agent Server dispatch and sandbox lifecycle",
+      "summary": "Creates and manages execution sandboxes, prepares/uploads automation bundles, starts the configured entrypoint, dispatches agent conversations and cleans up resources.",
+      "implementation_status": "implemented",
+      "operational_status": "unknown",
+      "sources": [
+        {
+          "kind": "source",
+          "path": "openhands/automation/execution.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/dispatcher.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/utils/sandbox.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/uploads.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/conversations.py"
+        }
+      ],
+      "documentation": [
+        {
+          "kind": "documentation",
+          "path": "AGENTS.md",
+          "note": "Defines Automation ownership of dispatch and sandbox lifecycle, with SDK/Agent Server execution ownership."
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "test",
+          "path": "tests/test_execution.py"
+        },
+        {
+          "kind": "test",
+          "path": "tests/test_dispatcher.py"
+        }
+      ],
+      "consumers": [],
+      "dependencies": [
+        "software-agent-sdk-private.agent-server-conversations-and-runs"
+      ],
+      "constraints": [
+        "Automation owns when and where a run is dispatched; the private SDK/Agent Server owns conversation and agent/tool execution behavior.",
+        "The current pyproject.toml pins openhands-sdk and openhands-workspace to 1.64.1. Do not assume newer SDK main-branch capabilities are available until dependency pins are deliberately upgraded and validated.",
+        "Sandbox backend, credentials, quotas and runtime readiness are deployment-specific."
+      ]
+    },
+    {
+      "id": "automation.key-value-and-run-outcomes",
+      "name": "Per-automation KV store and run outcomes",
+      "summary": "Provides scoped persistent key-value storage and helper/metrics/schema support for automation workers to coordinate idempotency, correlation and durable run outcomes.",
+      "implementation_status": "implemented",
+      "operational_status": "unknown",
+      "sources": [
+        {
+          "kind": "source",
+          "path": "openhands/automation/kv_router.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/models.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/kv_helpers.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/kv_metrics.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/kv_schemas.py"
+        }
+      ],
+      "documentation": [
+        {
+          "kind": "documentation",
+          "path": "AGENTS.md",
+          "note": "Repository structure identifies KV API and helper modules."
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "test",
+          "path": "tests/test_kv_router.py"
+        }
+      ],
+      "consumers": [],
+      "dependencies": [],
+      "constraints": [
+        "KV access is scoped by automation and authorization; do not treat it as a general cross-tenant database.",
+        "Durability and availability depend on the configured database and deployment."
+      ]
+    },
+    {
+      "id": "automation.git-sync-and-artifact-storage",
+      "name": "Git synchronization, uploads and artifact storage",
+      "summary": "Synchronizes automation definitions with Git repositories and stores uploaded bundles and related artifacts through configurable local, GCS or S3 storage backends.",
+      "implementation_status": "implemented",
+      "operational_status": "unknown",
+      "sources": [
+        {
+          "kind": "source",
+          "path": "openhands/automation/git_sync/loop.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/git_sync/router.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/storage/file_store.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/storage/factory.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/uploads.py"
+        }
+      ],
+      "documentation": [
+        {
+          "kind": "documentation",
+          "path": "README.md"
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "test",
+          "path": "tests/test_git_sync.py"
+        },
+        {
+          "kind": "test",
+          "path": "tests/test_storage.py"
+        },
+        {
+          "kind": "test",
+          "path": "tests/test_uploads.py"
+        }
+      ],
+      "consumers": [],
+      "dependencies": [],
+      "constraints": [
+        "Git provider credentials, repository access and storage backend configuration are deployment-specific.",
+        "Tarball and Git-sync paths must retain the existing validation and path-confinement checks."
+      ]
+    },
+    {
+      "id": "automation.stream-providers-and-integrations",
+      "name": "Long-lived stream providers and integrations",
+      "summary": "Runs supervised stream-provider tasks, reports per-source health and supports configured event integrations such as Slack Socket Mode in addition to webhook-based sources.",
+      "implementation_status": "implemented",
+      "operational_status": "unknown",
+      "sources": [
+        {
+          "kind": "source",
+          "path": "openhands/automation/streams/base.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/streams/supervisor.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/streams/slack.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/providers.py"
+        }
+      ],
+      "documentation": [
+        {
+          "kind": "documentation",
+          "path": "README.md"
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "test",
+          "path": "tests/test_streams.py"
+        }
+      ],
+      "consumers": [],
+      "dependencies": [
+        "automation.event-sources-and-webhook-ingestion"
+      ],
+      "constraints": [
+        "Stream providers are optional and configuration-dependent; source implementation does not prove a connection or active subscription."
+      ]
+    },
+    {
+      "id": "automation.observability-and-usage-telemetry",
+      "name": "Distributed tracing, structured observability and usage telemetry",
+      "summary": "Adds optional Laminar/OpenTelemetry spans and event attributes, propagates trace context, and exposes service usage and product telemetry surfaces.",
+      "implementation_status": "implemented",
+      "operational_status": "unknown",
+      "sources": [
+        {
+          "kind": "source",
+          "path": "openhands/automation/observability.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/telemetry.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/usage_router.py"
+        }
+      ],
+      "documentation": [
+        {
+          "kind": "documentation",
+          "path": "AGENTS.md",
+          "note": "Observability is optional and configuration-dependent."
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "test",
+          "path": "tests/test_observability.py"
+        },
+        {
+          "kind": "test",
+          "path": "tests/test_usage_router.py"
+        }
+      ],
+      "dependencies": [
+        "software-agent-sdk-private.webhooks-and-telemetry"
+      ],
+      "constraints": [
+        "Laminar/OpenTelemetry helpers are no-ops when the relevant environment configuration is absent or initialization fails.",
+        "Trace propagation and exporter configuration must be verified in the deployed workflow; source presence alone is not evidence that traces are recorded."
+      ]
+    },
+    {
+      "id": "automation.authentication-and-authorization",
+      "name": "Service authentication and permission boundaries",
+      "summary": "Authenticates service users and enforces scoped permissions for automation, factory, webhook, upload and service-key operations.",
+      "implementation_status": "implemented",
+      "operational_status": "unknown",
+      "sources": [
+        {
+          "kind": "source",
+          "path": "openhands/automation/auth.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/webhook_policy.py"
+        },
+        {
+          "kind": "source",
+          "path": "openhands/automation/utils/api_key.py"
+        }
+      ],
+      "documentation": [
+        {
+          "kind": "documentation",
+          "path": "AGENTS.md",
+          "note": "Review checklist documents independent authorization for organization, automation, upload, callback and execution ownership."
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "test",
+          "path": "tests/test_auth.py"
+        },
+        {
+          "kind": "test",
+          "path": "tests/test_webhook_router.py"
+        }
+      ],
+      "consumers": [],
+      "dependencies": [],
+      "constraints": [
+        "Authentication depends on configured OpenHands/service credentials and deployment identity providers.",
+        "Do not infer access from the existence of an API route; each operation has its own permission checks."
+      ]
+    }
+  ],
+  "last_updated": "2026-12-28"
+}
