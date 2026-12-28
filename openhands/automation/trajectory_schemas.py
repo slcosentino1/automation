@@ -417,9 +417,9 @@ class ToolAggregateV3(ToolAggregate):
 
 class TrajectoryToolV3(TrajectoryTool):
     read_cache_scope_id: str | None = Field(default=None, max_length=128)
-    read_cache_metrics: ReadCacheCounters | None
-    read_cache_metric_deltas: ReadCacheCounterDeltas | None
-    read_cache_snapshot_seq: NonNegativeInt | None
+    read_cache_metrics: ReadCacheCounters | None = None
+    read_cache_metric_deltas: ReadCacheCounterDeltas | None = None
+    read_cache_snapshot_seq: NonNegativeInt | None = None
 
 class TrajectoryRun(_StrictSummaryModel):
     capture_id: str
