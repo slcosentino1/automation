@@ -398,6 +398,7 @@ async def test_v3_cache_metrics_persist_and_read_back(async_client, async_sessio
         == 2
     )
 
+
 async def test_schema_v3_preserves_unavailable_cache_metrics_as_null(async_client):
     summary = _summary_v3(tool_calls=0)
     metrics = summary["totals"]["tools"]["read_cache_metrics"]
@@ -405,6 +406,7 @@ async def test_schema_v3_preserves_unavailable_cache_metrics_as_null(async_clien
     assert metrics["values"]["hits"] is None
     response = await async_client.put(_url(), json=_body(summary, digest="a" * 64))
     assert response.status_code == 201, response.text
+
 
 
 async def test_v3_missing_cache_observations_remain_unavailable(async_client):
@@ -415,6 +417,7 @@ async def test_v3_missing_cache_observations_remain_unavailable(async_client):
     response = await async_client.put(_url(), json=_body(summary))
     assert response.status_code == 201, response.text
 
+
 async def test_schema_v3_rejects_raw_cache_payload(async_client, async_session):
     secret = "PRIVATE_FILE_CONTENT_MUST_NOT_BE_PERSISTED"
     summary = _summary_v3()
@@ -423,6 +426,7 @@ async def test_schema_v3_rejects_raw_cache_payload(async_client, async_session):
     assert response.status_code == 422
     assert secret not in response.text
     assert await _row(async_session) is None
+
 
 async def test_same_digest_retry_is_unchanged_noop(async_client, async_session):
     payload = _body(_summary(), digest="c" * 64)
