@@ -237,6 +237,68 @@ def _summary(
     }
 
 
+def _summary_v3(**kwargs) -> dict[str, Any]:
+    cache_available = kwargs.pop("cache_available", True)
+    summary = _summary(**kwargs)
+    summary["schema_version"] = 3
+    for index, tool in enumerate(summary["tools"], start=1):
+        if not cache_available:
+            continue
+        tool.update(
+            read_cache_scope_id="a" * 32,
+            read_cache_metrics={
+                "hits": 2, "misses": 1, "invalidations": 0,
+                "entries": 1, "capacity": 64,
+                "repeat_read_actions": 2, "checkpoint_notices": 0,
+            },
+            read_cache_metric_deltas={
+                "hits": 2, "misses": 1, "invalidations": 0,
+                "repeat_read_actions": 2, "checkpoint_notices": 0,
+            },
+            read_cache_snapshot_seq=index,
+        )
+    has_tools = bool(summary["tools"]) and cache_available
+    summary["totals"]["tools"]["read_cache_metrics"] = {
+        "availability": "complete" if has_tools else "unavailable",
+        "scope_count": 1 if has_tools else 0,
+        "values": {
+            "hits": 2 if has_tools else None,
+            "misses": 1 if has_tools else None,
+            "invalidations": 0 if has_tools else None,
+            "entries": 1 if has_tools else None,
+            "capacity": 64 if has_tools else None,
+            "repeat_read_actions": 2 if has_tools else None,
+            "checkpoint_notices": 0 if has_tools else None,
+        },
+        "hit_rate": 2 / 3 if has_tools else None,
+        "provenance": "native_trajectory_observation" if has_tools else None,
+        "interpretation": (
+            "per_action_counter_deltas_and_final_executor_gauges"
+            if has_tools else "unavailable"
+        ),
+    }
+    summary["runs"] = [
+        {
+            "capture_id": summary["captures"][0]["capture_id"],
+            "run_id": "run-1",
+            "status": "completed",
+            "started_at": "2026-12-23T13:44:53.800403Z",
+            "ended_at": "2026-12-23T13:45:00.000000Z",
+            "duration_seconds": 6.2,
+            "record_complete": True,
+            "attempt_ids": [
+                attempt["attempt_id"] for attempt in summary["attempts"]
+            ],
+            "attempts": summary["totals"]["attempts"],
+            "tokens": summary["totals"]["tokens"],
+            "cost": summary["totals"]["cost"],
+            "response_models": summary["totals"]["response_models"],
+            "tools": summary["totals"]["tools"],
+        }
+    ]
+    return summary
+
+
 def _body(summary: dict[str, Any], *, digest: str = "a" * 64, row_count: int = 28):
     return {
         "summary": summary,
@@ -307,6 +369,63 @@ async def test_new_capture_is_created_with_consistent_projections(
     assert stored.confirmed_tool_calls == summary["totals"]["tools"]["calls"]
     assert stored.capture_gaps == len(summary["captures"][0]["capture_gaps"])
     assert stored.incomplete_records == 6
+
+
+async def test_v3_cache_metrics_persist_and_read_back(async_client, async_session):
+    summary = _summary_v3()
+    created = await async_client.put(_url(), json=_body(summary, digest="9" * 64))
+    assert created.status_code == 201, created.text
+    assert created.json()["schema_version"] == 3
+
+    stored = await _row(async_session)
+    assert stored is not None
+    assert stored.schema_version == 3
+    assert stored.summary["tools"][0]["read_cache_scope_id"] == "a" * 32
+    assert (
+        stored.summary["totals"]["tools"]["read_cache_metrics"]["values"]["hits"]
+        == 2
+    )
+
+    read = await async_client.get(
+        READ_BASE, params=[("conversation_id", CONVERSATION)]
+    )
+    assert read.status_code == 200, read.text
+    capture = read.json()["captures"][0]
+    assert capture["schema_version"] == 3
+    assert capture["summary"]["tools"][0]["read_cache_metrics"]["hits"] == 2
+    assert (
+        capture["summary"]["runs"][0]["tools"]["read_cache_metrics"]["values"]["hits"]
+        == 2
+    )
+
+
+async def test_schema_v3_preserves_unavailable_cache_metrics_as_null(async_client):
+    summary = _summary_v3(tool_calls=0)
+    metrics = summary["totals"]["tools"]["read_cache_metrics"]
+    assert metrics["availability"] == "unavailable"
+    assert metrics["values"]["hits"] is None
+    response = await async_client.put(_url(), json=_body(summary, digest="a" * 64))
+    assert response.status_code == 201, response.text
+
+
+
+async def test_v3_missing_cache_observations_remain_unavailable(async_client):
+    summary = _summary_v3(cache_available=False)
+    metrics = summary["totals"]["tools"]["read_cache_metrics"]
+    assert metrics["availability"] == "unavailable"
+    assert metrics["values"]["hits"] is None
+    response = await async_client.put(_url(), json=_body(summary))
+    assert response.status_code == 201, response.text
+
+
+async def test_schema_v3_rejects_raw_cache_payload(async_client, async_session):
+    secret = "PRIVATE_FILE_CONTENT_MUST_NOT_BE_PERSISTED"
+    summary = _summary_v3()
+    summary["tools"][0]["read_cache_metrics"]["raw_payload"] = secret
+    response = await async_client.put(_url(), json=_body(summary))
+    assert response.status_code == 422
+    assert secret not in response.text
+    assert await _row(async_session) is None
 
 
 async def test_same_digest_retry_is_unchanged_noop(async_client, async_session):
@@ -411,7 +530,7 @@ async def test_closed_capture_is_immutable(async_client, async_session, caplog):
         (
             CONVERSATION,
             CAPTURE,
-            {**_body(_summary()), "summary": {**_summary(), "schema_version": 3}},
+            {**_body(_summary()), "summary": {**_summary(), "schema_version": 4}},
         ),
         (
             CONVERSATION,

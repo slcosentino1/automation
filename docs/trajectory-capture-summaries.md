@@ -14,7 +14,7 @@ Table `trajectory_capture_summaries` (migration `044_add_trajectory_capture_summ
 | `org_id` | UUID | Organization that ingested the summary; read isolation boundary |
 | `conversation_id` | UUID | Canonical conversation UUID |
 | `capture_id` | String(32) | 32-character lowercase hex capture ID |
-| `schema_version` | Integer | Summary contract version, currently `2` |
+| `schema_version` | Integer | Summary contract version (`2` or `3`) |
 | `sdk_version` | String(64), nullable | SDK version reported in `capture_start` |
 | `summary` | JSON | Full privacy-safe summary, unchanged as submitted |
 | `source_id` | String(255) | Agent Server / host identifier |
@@ -95,7 +95,7 @@ Request body (`IngestTrajectoryCaptureRequest`, extra fields forbidden):
 
 ```json
 {
-  "summary": { "schema_version": 2, "...": "privacy-safe summary" },
+  "summary": { "schema_version": 3, "...": "privacy-safe summary" },
   "source_id": "agent-host-1",
   "source_digest": "<64 lowercase hex>",
   "source_row_count": 28,
@@ -103,13 +103,14 @@ Request body (`IngestTrajectoryCaptureRequest`, extra fields forbidden):
 }
 ```
 
-Validation rejects (`422`) invalid schema versions, mismatched path and summary
-conversation/capture IDs, invalid capture IDs, missing contract sections and
-fields, unknown fields at every nested object level, invalid nested value
-types/enums, inconsistent closed/timestamp fields, invalid cost/token
-projections, and a `source_row_count` that differs from
-`capture.row_count`. The complete schema-v2 summary is validated before
-persistence; unknown fields are rejected rather than stripped, so raw prompts,
+Validation rejects (`422`) unsupported schema versions, mismatched path and
+summary conversation/capture IDs, invalid capture IDs, missing contract
+sections and fields, unknown fields at every nested object level, invalid
+nested value types/enums, inconsistent closed/timestamp fields, invalid
+cost/token projections, and a `source_row_count` that differs from
+`capture.row_count`. Schema-v2 and schema-v3 summaries are validated against
+separate strict models before persistence; unknown fields are rejected rather
+than stripped, so raw prompts,
 responses, tool arguments and tool outputs cannot be persisted inside the
 summary.
 
@@ -129,7 +130,7 @@ Response body (`IngestTrajectoryCaptureResponse`):
   "status": "created | updated | unchanged | conflict",
   "conversation_id": "<uuid>",
   "capture_id": "<32-hex>",
-  "schema_version": 2,
+  "schema_version": 3,
   "revision": 1,
   "source_digest": "<stored digest>",
   "capture_closed": true
@@ -160,7 +161,16 @@ validation error, `401`/`403` authentication/authorization failure.
   of the same closed identity is a no-op and an open capture update increments
   `revision` in place. The read is side-effect free and idempotent.
 - Example response:
-  `{"captures":[{"conversation_id":"...","capture_id":"...","schema_version":2,"revision":1,"source_digest":"...","capture_closed":true,"collected_at":"...","summary":{...}}],"count":1,"truncated":false}`
+  `{"captures":[{"conversation_id":"...","capture_id":"...","schema_version":3,"revision":1,"source_digest":"...","capture_closed":true,"collected_at":"...","summary":{...}}],"count":1,"truncated":false}`
+
+Schema v3 adds an allowlisted read-cache telemetry contract. Tool observations may
+carry an opaque executor scope ID, cumulative counters, per-action counter
+deltas and a native journal sequence. The tool aggregate carries availability,
+scope count, counters, hit rate, provenance and interpretation. The API validates
+all counters as non-negative integers, rejects unknown nested fields, and
+preserves `unavailable` as null values rather than converting missing telemetry
+to zero. These fields contain no file paths, file contents, prompts or raw tool
+payloads. Schema v2 remains accepted and readable unchanged.
 
 The Flow Reconciler uses this endpoint through the platform
 `TrajectoryEvidenceClient` with the existing `AUTOMATION_API_URL` and
