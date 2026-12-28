@@ -390,6 +390,10 @@ async def test_v3_cache_metrics_persist_and_read_back(async_client, async_sessio
     capture = read.json()["captures"][0]
     assert capture["schema_version"] == 3
     assert capture["summary"]["tools"][0]["read_cache_metrics"]["hits"] == 2
+    assert (
+        capture["summary"]["runs"][0]["tools"]["read_cache_metrics"]["values"]["hits"]
+        == 2
+    )
 
 async def test_schema_v3_preserves_unavailable_cache_metrics_as_null(async_client):
     summary = _summary_v3(tool_calls=0)
