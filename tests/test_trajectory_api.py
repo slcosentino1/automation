@@ -237,6 +237,45 @@ def _summary(
     }
 
 
+def _summary_v3(**kwargs) -> dict[str, Any]:
+    summary = _summary(**kwargs)
+    summary["schema_version"] = 3
+    for index, tool in enumerate(summary["tools"], start=1):
+        tool.update(
+            read_cache_scope_id="a" * 32,
+            read_cache_metrics={
+                "hits": 2, "misses": 1, "invalidations": 0,
+                "entries": 1, "capacity": 64,
+                "repeat_read_actions": 2, "checkpoint_notices": 0,
+            },
+            read_cache_metric_deltas={
+                "hits": 2, "misses": 1, "invalidations": 0,
+                "repeat_read_actions": 2, "checkpoint_notices": 0,
+            },
+            read_cache_snapshot_seq=index,
+        )
+    has_tools = bool(summary["tools"])
+    summary["totals"]["tools"]["read_cache_metrics"] = {
+        "availability": "complete" if has_tools else "unavailable",
+        "scope_count": 1 if has_tools else 0,
+        "values": {
+            "hits": 2 if has_tools else None,
+            "misses": 1 if has_tools else None,
+            "invalidations": 0 if has_tools else None,
+            "entries": 1 if has_tools else None,
+            "capacity": 64 if has_tools else None,
+            "repeat_read_actions": 2 if has_tools else None,
+            "checkpoint_notices": 0 if has_tools else None,
+        },
+        "hit_rate": 2 / 3 if has_tools else None,
+        "provenance": "native_trajectory_observation" if has_tools else None,
+        "interpretation": (
+            "per_action_counter_deltas_and_final_executor_gauges"
+            if has_tools else "unavailable"
+        ),
+    }
+    return summary
+
 def _body(summary: dict[str, Any], *, digest: str = "a" * 64, row_count: int = 28):
     return {
         "summary": summary,
@@ -411,7 +450,7 @@ async def test_closed_capture_is_immutable(async_client, async_session, caplog):
         (
             CONVERSATION,
             CAPTURE,
-            {**_body(_summary()), "summary": {**_summary(), "schema_version": 3}},
+            {**_body(_summary()), "summary": {**_summary(), "schema_version": 4}},
         ),
         (
             CONVERSATION,
