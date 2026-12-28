@@ -604,7 +604,9 @@ class TrajectoryCaptureEvidenceRecord(BaseModel):
     @model_validator(mode="after")
     def validate_summary_version(self) -> TrajectoryCaptureEvidenceRecord:
         if self.schema_version != self.summary.schema_version:
-            raise ValueError("capture schema_version does not match summary schema_version")
+            raise ValueError(
+                "capture schema_version does not match summary schema_version"
+            )
         return self
 
 
