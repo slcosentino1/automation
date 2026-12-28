@@ -274,7 +274,27 @@ def _summary_v3(**kwargs) -> dict[str, Any]:
             if has_tools else "unavailable"
         ),
     }
+    summary["runs"] = [
+        {
+            "capture_id": summary["captures"][0]["capture_id"],
+            "run_id": "run-1",
+            "status": "completed",
+            "started_at": "2026-12-23T13:44:53.800403Z",
+            "ended_at": "2026-12-23T13:45:00.000000Z",
+            "duration_seconds": 6.2,
+            "record_complete": True,
+            "attempt_ids": [
+                attempt["attempt_id"] for attempt in summary["attempts"]
+            ],
+            "attempts": summary["totals"]["attempts"],
+            "tokens": summary["totals"]["tokens"],
+            "cost": summary["totals"]["cost"],
+            "response_models": summary["totals"]["response_models"],
+            "tools": summary["totals"]["tools"],
+        }
+    ]
     return summary
+
 
 def _body(summary: dict[str, Any], *, digest: str = "a" * 64, row_count: int = 28):
     return {
