@@ -377,7 +377,7 @@ async def test_schema_v3_preserves_unavailable_cache_metrics_as_null(async_clien
     assert response.status_code == 201, response.text
 
 
-async def test_schema_v3_rejects_raw_content_inside_cache_telemetry(async_client, async_session):
+async def test_schema_v3_rejects_raw_cache_payload(async_client, async_session):
     secret = "PRIVATE_FILE_CONTENT_MUST_NOT_BE_PERSISTED"
     summary = _summary_v3()
     summary["tools"][0]["read_cache_metrics"]["raw_payload"] = secret
