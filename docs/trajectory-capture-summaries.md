@@ -95,7 +95,7 @@ Request body (`IngestTrajectoryCaptureRequest`, extra fields forbidden):
 
 ```json
 {
-  "summary": { "schema_version": 2 or 3, "...": "privacy-safe summary" },
+  "summary": { "schema_version": 3, "...": "privacy-safe summary" },
   "source_id": "agent-host-1",
   "source_digest": "<64 lowercase hex>",
   "source_row_count": 28,
@@ -103,13 +103,14 @@ Request body (`IngestTrajectoryCaptureRequest`, extra fields forbidden):
 }
 ```
 
-Validation rejects (`422`) unsupported schema versions, mismatched path and summary
-conversation/capture IDs, invalid capture IDs, missing contract sections and
-fields, unknown fields at every nested object level, invalid nested value
-types/enums, inconsistent closed/timestamp fields, invalid cost/token
-projections, and a `source_row_count` that differs from
-`capture.row_count`. Schema-v2 and schema-v3 summaries are validated against separate strict
-models before persistence; unknown fields are rejected rather than stripped, so raw prompts,
+Validation rejects (`422`) unsupported schema versions, mismatched path and
+summary conversation/capture IDs, invalid capture IDs, missing contract
+sections and fields, unknown fields at every nested object level, invalid
+nested value types/enums, inconsistent closed/timestamp fields, invalid
+cost/token projections, and a `source_row_count` that differs from
+`capture.row_count`. Schema-v2 and schema-v3 summaries are validated against
+separate strict models before persistence; unknown fields are rejected rather
+than stripped, so raw prompts,
 responses, tool arguments and tool outputs cannot be persisted inside the
 summary.
 
@@ -129,7 +130,7 @@ Response body (`IngestTrajectoryCaptureResponse`):
   "status": "created | updated | unchanged | conflict",
   "conversation_id": "<uuid>",
   "capture_id": "<32-hex>",
-  "schema_version": 2,
+  "schema_version": 3,
   "revision": 1,
   "source_digest": "<stored digest>",
   "capture_closed": true
