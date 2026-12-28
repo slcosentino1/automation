@@ -368,6 +368,24 @@ async def test_schema_v3_cache_metrics_are_persisted_and_readable(async_client, 
     assert capture["schema_version"] == 3
     assert capture["summary"]["tools"][0]["read_cache_metrics"]["hits"] == 2
 
+async def test_schema_v3_preserves_unavailable_cache_metrics_as_null(async_client):
+    summary = _summary_v3(tool_calls=0)
+    metrics = summary["totals"]["tools"]["read_cache_metrics"]
+    assert metrics["availability"] == "unavailable"
+    assert metrics["values"]["hits"] is None
+    response = await async_client.put(_url(), json=_body(summary, digest="a" * 64))
+    assert response.status_code == 201, response.text
+
+
+async def test_schema_v3_rejects_raw_content_inside_cache_telemetry(async_client, async_session):
+    secret = "PRIVATE_FILE_CONTENT_MUST_NOT_BE_PERSISTED"
+    summary = _summary_v3()
+    summary["tools"][0]["read_cache_metrics"]["raw_payload"] = secret
+    response = await async_client.put(_url(), json=_body(summary))
+    assert response.status_code == 422
+    assert secret not in response.text
+    assert await _row(async_session) is None
+
 async def test_same_digest_retry_is_unchanged_noop(async_client, async_session):
     payload = _body(_summary(), digest="c" * 64)
     first = await async_client.put(_url(), json=payload)
