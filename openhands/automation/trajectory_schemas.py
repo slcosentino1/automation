@@ -390,19 +390,34 @@ class ReadCacheMetricsAggregate(_StrictSummaryModel):
     def validate_read_cache_metrics(self) -> ReadCacheMetricsAggregate:
         values = self.values.model_dump()
         if self.availability == "unavailable":
-            if self.scope_count != 0 or any(value is not None for value in values.values()):
-                raise ValueError("unavailable read-cache metrics require null values and zero scopes")
+            if self.scope_count != 0 or any(
+                value is not None for value in values.values()
+            ):
+                raise ValueError(
+                    "unavailable read-cache metrics require null values and zero scopes"
+                )
             if self.hit_rate is not None or self.provenance is not None:
-                raise ValueError("unavailable read-cache metrics cannot have provenance or hit rate")
+                raise ValueError(
+                    "unavailable read-cache metrics cannot have provenance or hit rate"
+                )
             if self.interpretation != "unavailable":
                 raise ValueError("unavailable read-cache metrics have invalid interpretation")
         else:
             if self.scope_count == 0 or any(value is None for value in values.values()):
-                raise ValueError("available read-cache metrics require scopes and numeric values")
+                raise ValueError(
+                    "available read-cache metrics require scopes and numeric values"
+                )
             if self.provenance != "native_trajectory_observation":
-                raise ValueError("available read-cache metrics require native trajectory provenance")
-            if self.interpretation != "per_action_counter_deltas_and_final_executor_gauges":
-                raise ValueError("available read-cache metrics have invalid interpretation")
+                raise ValueError(
+                    "available read-cache metrics require native trajectory provenance"
+                )
+            if (
+                self.interpretation
+                != "per_action_counter_deltas_and_final_executor_gauges"
+            ):
+                raise ValueError(
+                    "available read-cache metrics have invalid interpretation"
+                )
             operations = (self.values.hits or 0) + (self.values.misses or 0)
             if operations == 0 and self.hit_rate is not None:
                 raise ValueError("read-cache hit rate must be null without lookups")
@@ -420,6 +435,7 @@ class TrajectoryToolV3(TrajectoryTool):
     read_cache_metrics: ReadCacheCounters | None = None
     read_cache_metric_deltas: ReadCacheCounterDeltas | None = None
     read_cache_snapshot_seq: NonNegativeInt | None = None
+
 
 class TrajectoryRun(_StrictSummaryModel):
     capture_id: str
@@ -443,6 +459,7 @@ class TrajectoryTotals(_StrictSummaryModel):
     cost: CostAggregate
     response_models: ResponseModelAggregate
     tools: ToolAggregate
+
 
 class TrajectoryRunV3(TrajectoryRun):
     tools: ToolAggregateV3
