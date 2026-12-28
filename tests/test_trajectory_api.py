@@ -348,7 +348,7 @@ async def test_new_capture_is_created_with_consistent_projections(
     assert stored.incomplete_records == 6
 
 
-async def test_schema_v3_cache_metrics_are_persisted_and_readable(async_client, async_session):
+async def test_schema_v3_cache_metrics_persist_and_read_back(async_client, async_session):
     summary = _summary_v3()
     created = await async_client.put(_url(), json=_body(summary, digest="9" * 64))
     assert created.status_code == 201, created.text
@@ -358,7 +358,10 @@ async def test_schema_v3_cache_metrics_are_persisted_and_readable(async_client, 
     assert stored is not None
     assert stored.schema_version == 3
     assert stored.summary["tools"][0]["read_cache_scope_id"] == "a" * 32
-    assert stored.summary["totals"]["tools"]["read_cache_metrics"]["values"]["hits"] == 2
+    assert (
+        stored.summary["totals"]["tools"]["read_cache_metrics"]["values"]["hits"]
+        == 2
+    )
 
     read = await async_client.get(
         READ_BASE, params=[("conversation_id", CONVERSATION)]
