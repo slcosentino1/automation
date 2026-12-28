@@ -401,7 +401,9 @@ class ReadCacheMetricsAggregate(_StrictSummaryModel):
                     "unavailable read-cache metrics cannot have provenance or hit rate"
                 )
             if self.interpretation != "unavailable":
-                raise ValueError("unavailable read-cache metrics have invalid interpretation")
+                raise ValueError(
+                    "unavailable read-cache metrics have invalid interpretation"
+                )
         else:
             if self.scope_count == 0 or any(value is None for value in values.values()):
                 raise ValueError(
