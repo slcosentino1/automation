@@ -238,9 +238,12 @@ def _summary(
 
 
 def _summary_v3(**kwargs) -> dict[str, Any]:
+    cache_available = kwargs.pop("cache_available", True)
     summary = _summary(**kwargs)
     summary["schema_version"] = 3
     for index, tool in enumerate(summary["tools"], start=1):
+        if not cache_available:
+            continue
         tool.update(
             read_cache_scope_id="a" * 32,
             read_cache_metrics={
@@ -254,7 +257,7 @@ def _summary_v3(**kwargs) -> dict[str, Any]:
             },
             read_cache_snapshot_seq=index,
         )
-    has_tools = bool(summary["tools"])
+    has_tools = bool(summary["tools"]) and cache_available
     summary["totals"]["tools"]["read_cache_metrics"] = {
         "availability": "complete" if has_tools else "unavailable",
         "scope_count": 1 if has_tools else 0,
@@ -403,6 +406,14 @@ async def test_schema_v3_preserves_unavailable_cache_metrics_as_null(async_clien
     response = await async_client.put(_url(), json=_body(summary, digest="a" * 64))
     assert response.status_code == 201, response.text
 
+
+async def test_v3_missing_cache_observations_remain_unavailable(async_client):
+    summary = _summary_v3(cache_available=False)
+    metrics = summary["totals"]["tools"]["read_cache_metrics"]
+    assert metrics["availability"] == "unavailable"
+    assert metrics["values"]["hits"] is None
+    response = await async_client.put(_url(), json=_body(summary))
+    assert response.status_code == 201, response.text
 
 async def test_schema_v3_rejects_raw_cache_payload(async_client, async_session):
     secret = "PRIVATE_FILE_CONTENT_MUST_NOT_BE_PERSISTED"
