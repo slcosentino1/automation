@@ -1,12 +1,22 @@
 ---
-# .github/workflows/precommit.yml
+# Pre-commit checks for changes that can affect repository quality.
 name: ci
 
 on:
-    push:
-        branches: [main]
     pull_request:
         branches: ['**']
+        paths:
+            - '.pre-commit-config.yaml'
+            - 'pyproject.toml'
+            - 'uv.lock'
+            - 'openhands/**'
+            - 'tests/**'
+            - '.github/scripts/**'
+            - '.github/workflows/ci.yml'
+
+concurrency:
+    group: ci-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
 
 jobs:
     backend:
