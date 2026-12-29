@@ -1,12 +1,15 @@
 ---
-# .github/workflows/precommit.yml
+# Pre-commit checks for pull requests. Main-branch pushes are already validated
+# before merge; cancel superseded runs when a PR receives another update.
 name: ci
 
 on:
-    push:
-        branches: [main]
     pull_request:
         branches: ['**']
+
+concurrency:
+    group: ci-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
 
 jobs:
     backend:
