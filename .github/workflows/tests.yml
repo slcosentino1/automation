@@ -4,24 +4,8 @@ name: Run tests
 on:
     push:
         branches: [main]
-        paths:
-            - 'openhands/**'
-            - 'tests/**'
-            - 'pyproject.toml'
-            - 'uv.lock'
-            - 'containers/**'
-            - '.github/scripts/**'
-            - '.github/workflows/tests.yml'
     pull_request:
         branches: ['**']
-        paths:
-            - 'openhands/**'
-            - 'tests/**'
-            - 'pyproject.toml'
-            - 'uv.lock'
-            - 'containers/**'
-            - '.github/scripts/**'
-            - '.github/workflows/tests.yml'
 
 concurrency:
     group: tests-${{ github.event.pull_request.number || github.ref }}
