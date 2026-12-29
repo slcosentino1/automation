@@ -1560,6 +1560,26 @@ class DraftDispatchRequest(BaseModel):
 # --- Run schemas ---
 
 
+class RunReconcileRequest(BaseModel):
+    """Observed execution/conversation lifecycle reported by a reconciler."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str | None = Field(default=None, max_length=255)
+    conversation_status: Literal[
+        "running",
+        "idle",
+        "finished",
+        "error",
+        "stuck",
+        "cancelled",
+        "missing",
+        "unavailable",
+    ]
+    execution_state: Literal["dispatched", "completed", "failed", "unverified"]
+    error: str | None = Field(default=None, max_length=500)
+
+
 class RunCompleteRequest(BaseModel):
     """Payload sent by the SDK's OpenHandsCloudWorkspace on context manager exit."""
 
@@ -1611,6 +1631,8 @@ class AutomationRunResponse(BaseModel):
     triggered_by_user_id: uuid.UUID | None = None
     error_detail: str | None
     status_detail: dict[str, Any] | None = None
+    execution_state: str | None = None
+    conversation_status: str | None = None
     current_phase: str | None = None
     # Set only while a run blocked by a transient limit waits to be retried.
     deferred_until: UtcDatetime | None = None

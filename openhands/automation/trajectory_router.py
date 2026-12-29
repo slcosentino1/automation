@@ -23,6 +23,7 @@ from openhands.automation.trajectory_schemas import (
     parse_conversation_id,
     validate_trajectory_summary,
 )
+from openhands.automation.trajectory_sync import sync_run_trajectory_metrics
 from openhands.automation.utils import utcnow
 
 
@@ -129,6 +130,7 @@ async def ingest_trajectory_capture(
             projection.schema_version,
             projection.capture_closed,
         )
+        await _sync_run_projection(session, _user.org_id, conversation_uuid)
         return _response(inserted, "created")
 
     query = select(TrajectoryCaptureSummary).where(
@@ -162,6 +164,7 @@ async def ingest_trajectory_capture(
             projection.schema_version,
             existing.revision,
         )
+        await _sync_run_projection(session, _user.org_id, conversation_uuid)
         return _response(existing, "unchanged")
 
     if existing.capture_closed:
@@ -199,6 +202,7 @@ async def ingest_trajectory_capture(
         existing.revision,
         projection.capture_closed,
     )
+    await _sync_run_projection(session, _user.org_id, conversation_uuid)
     return _response(existing, "updated")
 
 
@@ -271,6 +275,19 @@ async def read_trajectory_captures(
         count=len(rows),
         truncated=truncated,
     )
+
+
+async def _sync_run_projection(
+    session: AsyncSession, org_id: Any, conversation_id: Any
+) -> None:
+    """Best-effort normalized run projection; ingestion remains authoritative."""
+    try:
+        await sync_run_trajectory_metrics(session, org_id, conversation_id)
+    except Exception:  # noqa: BLE001 - keep capture ingestion independent
+        logger.exception(
+            "Could not project trajectory capture onto run conversation_id=%s",
+            conversation_id,
+        )
 
 
 def _projection_columns(projection: TrajectoryCaptureProjection) -> dict[str, Any]:

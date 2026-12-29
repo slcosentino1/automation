@@ -294,7 +294,9 @@ class AutomationOutcomeValue(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
-    factory_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    # Platform-derived trajectory outcomes belong to an automation/run even
+    # when no optional factory owns it, so factory_id is nullable.
+    factory_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     automation_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     run_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     source: Mapped[str] = mapped_column(
@@ -397,6 +399,15 @@ class AutomationRun(Base):
     # can describe non-terminal transient infrastructure issues while the run
     # remains PENDING/RUNNING.
     status_detail: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+
+    # Worker/command dispatch lifecycle and the observed Agent Server
+    # conversation lifecycle are separate. A run whose script only dispatched
+    # an asynchronous conversation may be COMPLETED at the command layer while
+    # execution_state remains dispatched/pending until reconciled.
+    execution_state: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    conversation_status: Mapped[str | None] = mapped_column(
+        String(32), nullable=True
+    )
 
     # Human-readable live progress phase ("Cloning repositories", tool-call
     # summaries, ...) written by the dispatcher and by the run's entrypoint

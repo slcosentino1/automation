@@ -208,3 +208,55 @@ closed to the reconciler's conservative `UNKNOWN` budget decision.
 - No cleanup or retention automation is included.
 - The service stores summaries only; raw journals remain local to the Agent
   Server host.
+
+
+## Run projection and platform outcomes
+
+Persisted capture ingestion also projects the privacy-safe summary onto the
+existing `automation_runs` record whose `conversation_id` matches the capture's
+conversation. The projection is idempotent and deduplicates repeated capture
+schema versions/revisions and attempt/action IDs across resumed captures.
+
+- `automation_runs.cost` is set to the measured complete native cost when all
+  captured attempts provide a complete native cost. If cost is unavailable or
+  partial, `cost` remains `NULL` (never a synthetic zero); availability and the
+  measured lower bound, when any, stay in `run_metadata.trajectory.cost`.
+- `run_metadata.trajectory` carries normalized token dimensions with separate
+  `prompt_tokens`, `completion_tokens`, `reasoning_tokens`,
+  `cache_read_tokens`, `cache_write_tokens` values, availability, provenance,
+  model attempts, tool calls, capture count, schema versions, elapsed seconds
+  and privacy flags. Cache read/write remain separate breakdown dimensions and
+  are not added again to prompt tokens.
+- Existing `automation_outcome_values` rows with source `platform` and keys
+  `platform.trajectory.*` are replaced atomically for the run: measured cost,
+  token dimensions, model attempts, tool calls, capture count, duration,
+  availability and completion flag. Unavailable values are omitted rather than
+  stored as zero. Migration `046` makes `factory_id` nullable so these
+  platform-owned facts also work for automations without an optional factory.
+
+## Run lifecycle separation and reconciliation
+
+`automation_runs.status` records the worker/command dispatch outcome. A worker
+that starts an asynchronous conversation may legitimately finish `COMPLETED`
+while the conversation is still running. Completion callbacks now initialize
+explicit `execution_state`/`conversation_status` columns and structured
+`run_metadata.execution`:
+
+- `COMPLETED` with a conversation ID: `execution_state=dispatched`,
+  `conversation_status=unknown`, `terminal_verified=false`.
+- `COMPLETED` without a conversation ID: `execution_state=no_conversation`.
+- `FAILED`: `execution_state=failed`, `conversation_status=missing` when no
+  conversation exists.
+
+`POST /api/automation/v1/runs/{run_id}/reconcile` lets the existing Flow
+Reconciler report observed Agent Server conversation status. It preserves the
+worker dispatch `status` while updating `execution_state`,
+`conversation_status` and `run_metadata.execution`/`reconciliation` with the
+terminal observation (`completed`/`failed`/`unverified`), timestamp and bounded
+safe error summary. Ownership and conversation identity are enforced, and a
+mismatched conversation returns `409`. Terminal reconciliation suppresses the
+repeated-write marker only when the same state/status was already reconciled.
+
+Deploy migration `046` before enabling either the new lifecycle fields or
+platform outcome facts. Downgrade deletes factoryless platform outcome rows
+and restores the previous non-null factory constraint.
