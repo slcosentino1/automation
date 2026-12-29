@@ -216,6 +216,15 @@ a pass.
   behavior in `OpenHands/software-agent-sdk`; Agent Canvas in
   `OpenHands/OpenHands`. Never rewrite an expected result to bless broken
   behavior.
+- **Execution investigation**: when asked what happened during an existing or
+  failed execution rather than verifying an API change, use the existing
+  execution-audit capability from
+  `slcosentino1/openhands-engineering-platform` (`docs/evaluation/execution-audit-contract.md`
+  and `.agents/skills/execution-audit/SKILL.md`) with persisted Agent Server
+  conversations, Automation DB/usage/cost, optional read-only Automation KV
+  snapshots, and GitHub Reviewer markers. Do not reconstruct missing steps,
+  identifiers, timestamps, usage, costs, or parent links from run status, and
+  preserve provenance and missing-versus-zero states.
 - **Blocked**: name the missing prerequisite (a Slack app, a cloud
   deployment, PostgreSQL, a key) and the route you attempted. Unreachable is
   never a pass. `control-automation capabilities` says what this machine can

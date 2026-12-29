@@ -20,6 +20,16 @@ The Automation Service owns automation definitions, cron scheduling, webhooks, r
 
 [`OpenHands/typescript-client`](https://github.com/OpenHands/typescript-client) provides typed browser access to the Agent Server API, while [`OpenHands/OpenHands`](https://github.com/OpenHands/OpenHands) owns Agent Canvas UI and frontend integration. If a change belongs in one of those repositories, open the PR there rather than duplicating the logic here.
 
+## Trajectories and execution auditing
+
+Persisted privacy-safe trajectory summaries and the read API are documented in
+[docs/trajectory-capture-summaries.md](docs/trajectory-capture-summaries.md).
+For investigating what happened during an execution (including persisted
+Automation DB/KV evidence and Agent Server conversation histories), use the
+existing exporters and Trajectory Visualizer workflow in the canonical
+[execution audit contract](https://github.com/slcosentino1/openhands-engineering-platform/blob/main/docs/evaluation/execution-audit-contract.md).
+Do not add a parallel collector, table, API, or spool reader.
+
 ## Development
 
 ### Prerequisites

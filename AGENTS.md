@@ -17,6 +17,27 @@ If a PR is opened in the wrong repository, explicitly recommend closing and movi
 For issue triage, read [the review guide](.agents/skills/custom-codereview-guide.md#issue-triage-ownership-and-scope)
 for ownership and scope; PR evidence is not an issue-readiness requirement.
 
+## Execution audit and observability
+
+The existing execution-audit capability lives in
+`slcosentino1/openhands-engineering-platform`: canonical contract
+[`docs/evaluation/execution-audit-contract.md`](https://github.com/slcosentino1/openhands-engineering-platform/blob/main/docs/evaluation/execution-audit-contract.md)
+and agent skill
+[`.agents/skills/execution-audit/SKILL.md`](https://github.com/slcosentino1/openhands-engineering-platform/blob/main/.agents/skills/execution-audit/SKILL.md).
+When investigating, debugging, auditing, or explaining what happened during an
+Automation execution, use its existing exporters with persisted Agent Server
+conversation evidence, Automation DB run/usage/cost and trajectory-capture
+summaries, GitHub snapshots/Reviewer markers, and optional read-only Automation
+KV snapshots (`planning-state-*`, `work-breakdown-*`). Inspect the exported
+JSONL in the Trajectory Visualizer.
+
+Preserve provenance (`automation_db`, `automation_kv`, Agent Server, etc.) and
+missing/unavailable values; never estimate usage/cost, invent execution IDs,
+parent relationships, timestamps, or missing trajectory steps, and do not treat
+relative timestamps as absolute. Missing or truncated evidence is an evidence
+gap, not a failed execution. Do not create another collector, database table,
+API, spool reader, or parallel observability mechanism for this task.
+
 ## Review-Facing Implementation Checklist
 
 Before opening a PR that changes scheduling, dispatch, run state, or sandbox

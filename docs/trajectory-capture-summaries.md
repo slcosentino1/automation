@@ -1,5 +1,18 @@
 # Native trajectory capture summaries
 
+For investigating or exporting what happened during an execution (including
+correlating persisted Automation DB usage/cost, optional Automation KV
+`planning-state-*`/`work-breakdown-*` snapshots, Agent Server conversation
+histories, and GitHub Reviewer markers), use the canonical
+[execution audit contract](https://github.com/slcosentino1/openhands-engineering-platform/blob/main/docs/evaluation/execution-audit-contract.md)
+and
+[`execution-audit` skill](https://github.com/slcosentino1/openhands-engineering-platform/blob/main/.agents/skills/execution-audit/SKILL.md)
+with `export-workflow-visualizer` or `export-live-workflow-visualizer`.
+Automation persists the privacy-safe summaries and exposes the read API; it
+does not own a second reporting/collector path. Preserve provenance and
+missing/unavailable states, and never infer missing trajectory steps,
+relationships, timestamps, usage, or costs from persisted run status.
+
 Phase 1 persistence for privacy-safe native OpenHands trajectory summaries. The
 collector lives in the platform repository; this document covers Automation
 storage, ingestion semantics and the API contract.
