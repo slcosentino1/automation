@@ -1,18 +1,11 @@
 ---
-# Pre-commit checks for changes that can affect repository quality.
+# Pre-commit checks for pull requests. Main-branch pushes are already validated
+# before merge; cancel superseded runs when a PR receives another update.
 name: ci
 
 on:
     pull_request:
         branches: ['**']
-        paths:
-            - '.pre-commit-config.yaml'
-            - 'pyproject.toml'
-            - 'uv.lock'
-            - 'openhands/**'
-            - 'tests/**'
-            - '.github/scripts/**'
-            - '.github/workflows/ci.yml'
 
 concurrency:
     group: ci-${{ github.event.pull_request.number || github.ref }}
