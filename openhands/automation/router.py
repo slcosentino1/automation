@@ -97,6 +97,7 @@ from openhands.automation.schemas import (
     EventTrigger,
     RunCompleteRequest,
     RunPhaseRequest,
+    RunReconcileRequest,
     UpdateAutomationRequest,
     continue_conversation_keep_alive,
 )
@@ -108,6 +109,7 @@ from openhands.automation.telemetry import (
     capture_automation_event,
     get_request_telemetry_context,
 )
+from openhands.automation.trajectory_sync import sync_run_trajectory_metrics
 from openhands.automation.utils import utcnow
 from openhands.automation.utils.api_key import (
     APIKeyError,
@@ -1874,15 +1876,38 @@ async def complete_run(
         # Task outcomes and blocking factors are agent/user-level result metadata;
         # only SDK callback errors and system dispatch errors feed auto-disablement.
         values["status_detail"] = None
+    finish_tool_response = None
     if body.conversation_id:
         finish_tool_response = await fetch_latest_finish_tool_response_for_run(
             run, body.conversation_id
         )
-        if finish_tool_response is not None:
-            values["run_metadata"] = {
-                **(run.run_metadata or {}),
-                "finish_tool_response": finish_tool_response,
-            }
+    metadata = dict(run.run_metadata or {})
+    if finish_tool_response is not None:
+        metadata["finish_tool_response"] = finish_tool_response
+    metadata["dispatch"] = {
+        "status": body.status,
+        "completed_at": now.isoformat(),
+        "has_conversation": bool(body.conversation_id),
+    }
+    if body.status == "COMPLETED":
+        execution_state = "dispatched" if body.conversation_id else "no_conversation"
+        conversation_status = "unknown" if body.conversation_id else None
+        delivery_verified = bool(body.conversation_id or finish_tool_response)
+    else:
+        execution_state = "failed"
+        conversation_status = "missing" if not body.conversation_id else "unknown"
+        delivery_verified = False
+    metadata["execution"] = {
+        "state": execution_state,
+        "conversation_id": body.conversation_id,
+        "conversation_status": conversation_status,
+        "delivery_verified": delivery_verified,
+        "terminal_verified": False,
+        "reconciled_at": None,
+    }
+    values["run_metadata"] = metadata
+    values["execution_state"] = execution_state
+    values["conversation_status"] = conversation_status
 
     stmt = (
         update(AutomationRun)
@@ -1936,6 +1961,16 @@ async def complete_run(
         automation_disabled = False
 
     await session.refresh(run)
+    if body.conversation_id:
+        try:
+            await sync_run_trajectory_metrics(
+                session, user.org_id, body.conversation_id
+            )
+            await session.refresh(run)
+        except Exception:  # noqa: BLE001 - projection must not fail callback
+            logger.exception(
+                "Could not project trajectory metrics for run %s", run_id
+            )
     logger.info("Run %s → %s", run_id, new_status.value)
     callback_attributes = automation_attributes(
         automation,
@@ -2020,6 +2055,79 @@ async def complete_run(
                     )
                 )
 
+    return AutomationRunResponse.model_validate(run)
+
+
+@router.post("/runs/{run_id}/reconcile")
+async def reconcile_run(
+    run_id: uuid.UUID,
+    body: RunReconcileRequest,
+    user: AuthenticatedUser = Depends(_require_view_automations),
+    session: AsyncSession = Depends(get_session, scope="function"),
+) -> AutomationRunResponse:
+    """Record an observed conversation/execution lifecycle for a run.
+
+    Reconcilers use this after the worker/command completed: a dispatched
+    asynchronous conversation may still be running or may later finish, error,
+    or disappear. The original worker status is preserved while the observed
+    execution state and conversation status are updated explicitly.
+    """
+    result = await session.execute(
+        select(AutomationRun)
+        .where(AutomationRun.id == run_id)
+        .options(selectinload(AutomationRun.automation))
+    )
+    run = result.scalars().first()
+    if run is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Run not found")
+    automation = run.automation
+    if automation.user_id != user.user_id or automation.org_id != user.org_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not your automation")
+    if (
+        body.conversation_id
+        and run.conversation_id
+        and body.conversation_id != run.conversation_id
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail="Conversation does not match this run",
+        )
+    if body.conversation_id and not run.conversation_id:
+        run.conversation_id = body.conversation_id
+    now = utcnow()
+    metadata = dict(run.run_metadata or {})
+    execution = dict(metadata.get("execution") or {})
+    execution.update(
+        {
+            "state": body.execution_state,
+            "conversation_id": run.conversation_id,
+            "conversation_status": body.conversation_status,
+            "delivery_verified": execution.get("delivery_verified", False),
+            "terminal_verified": body.execution_state
+            in {"completed", "failed"},
+            "reconciled_at": now.isoformat(),
+        }
+    )
+    if body.error:
+        execution["conversation_error"] = body.error[:500]
+    metadata["execution"] = execution
+    metadata["reconciliation"] = {
+        "observed_at": now.isoformat(),
+        "conversation_status": body.conversation_status,
+        "execution_state": body.execution_state,
+    }
+    run.execution_state = body.execution_state
+    run.conversation_status = body.conversation_status
+    run.run_metadata = metadata
+    await session.flush()
+    if run.conversation_id:
+        try:
+            await sync_run_trajectory_metrics(session, user.org_id, run.conversation_id)
+        except Exception:  # noqa: BLE001 - reconciliation metadata remains valid
+            logger.exception(
+                "Could not project trajectory metrics for reconciled run %s", run_id
+            )
+    await session.refresh(run)
     return AutomationRunResponse.model_validate(run)
 
 
